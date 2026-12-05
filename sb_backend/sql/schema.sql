@@ -23,6 +23,19 @@ CREATE TABLE trips (
     INDEX idx_departure (departure)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Students: passwordless accounts keyed by the school-issued Student ID.
+-- The backend also creates this table automatically on startup via
+-- Base.metadata.create_all(...); this DDL keeps manual MySQL setup in sync.
+CREATE TABLE students (
+    id INT NOT NULL AUTO_INCREMENT,
+    student_id VARCHAR(64) NOT NULL COMMENT 'e.g. 22-12345',
+    first_name VARCHAR(128) NOT NULL,
+    last_name VARCHAR(128) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_students_student_id (student_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Bookings
 CREATE TABLE bookings (
     id INT NOT NULL AUTO_INCREMENT COMMENT 'Monotonic counter used in reference ####',

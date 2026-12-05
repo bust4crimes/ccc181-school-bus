@@ -9,6 +9,7 @@ from app.schemas import (
     BookingCreate, BookingResponse, BookingOut, build_trip_out,
     normalize_student_id,
 )
+from app.student_service import ensure_student_for_booking
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -41,6 +42,12 @@ def create_booking(payload: BookingCreate, db: Session = Depends(get_db), now: d
 
     if trip.has_started_at(now=now):
         raise HTTPException(status_code=400, detail="This trip has already started.")
+
+    # Keep the passwordless students table in sync: a booking must always
+    # belong to a registered student, even if they skipped /students/login.
+    ensure_student_for_booking(
+        db, payload.student_id, payload.student_name
+    )
 
     booking = Booking(
         trip_id=trip.id,

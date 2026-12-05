@@ -107,3 +107,25 @@ class Booking(Base):
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
 
     trip = relationship("Trip", back_populates="bookings")
+
+
+class Student(Base):
+    """A passwordless student account keyed by the school-issued student ID.
+
+    Names are stored separately so a student can be recognized by their
+    Student ID plus first/last name. Bookings still keep the combined
+    ``student_name`` column for backward compatibility with older clients and
+    the staff scanner.
+    """
+
+    __tablename__ = "students"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(String(64), unique=True, index=True, nullable=False)
+    first_name = Column(String(128), nullable=False)
+    last_name = Column(String(128), nullable=False)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip()

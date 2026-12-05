@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
 import '../models/trip.dart';
 import '../models/booking.dart';
+import '../models/student.dart';
 
 class ApiException implements Exception {
   final int statusCode;
@@ -40,7 +41,17 @@ class ApiClient {
       if (json is Map && json.containsKey('detail')) {
         final detail = json['detail'];
         if (detail is String) return detail;
-        if (detail is List) return detail.map((e) => e.toString()).join(', ');
+        if (detail is List) {
+          // FastAPI validation errors arrive as a list of maps. Surface the
+          // human-readable `msg` instead of dumping the whole structure.
+          return detail
+              .map(
+                (e) => e is Map && e['msg'] != null
+                    ? e['msg'].toString()
+                    : e.toString(),
+              )
+              .join(', ');
+        }
       }
     } catch (_) {}
     return 'HTTP ${response.statusCode}: ${response.reasonPhrase}';
@@ -101,6 +112,19 @@ class ApiClient {
       detail: _extractError(response),
     );
   }
+
+  /// Passwordless login. Creates the student on first use and rejects a
+  /// mismatched name for an already-registered Student ID.
+  Future<Student> loginStudent({
+    required String studentId,
+    required String firstName,
+    required String lastName,
+  }) =>
+      _post('/students/login', {
+        'student_id': studentId,
+        'first_name': firstName,
+        'last_name': lastName,
+      }, Student.fromJson);
 
   Future<BookingResponse> createBooking({
     required String tripId,

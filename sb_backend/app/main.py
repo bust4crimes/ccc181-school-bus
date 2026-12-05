@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.routers import bookings, staff, trips
+from app.routers import bookings, staff, students, trips
 from app.seed import ensure_schedule
 
 
@@ -41,6 +41,7 @@ app.add_middleware(
 app.include_router(trips.router)
 app.include_router(bookings.router)
 app.include_router(staff.router)
+app.include_router(students.router)
 
 
 @app.get("/health")

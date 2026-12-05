@@ -7,6 +7,16 @@ enum StudentLoginGateResult { loggedIn, browse, cancelled }
 
 enum StudentLoginChoice { login, browse, cancel }
 
+/// Waits for the persisted session to finish restoring before deciding whether
+/// a student is signed in. Prevents a false login prompt on a cold start while
+/// SharedPreferences is still being read.
+Future<bool> _hasStudentSession(BookingStore store) async {
+  if (!store.sessionRestored) {
+    await store.restoreSession();
+  }
+  return store.isLoggedIn;
+}
+
 /// Blocks booking for unauthenticated students and lets them log in first.
 /// Returns [StudentLoginGateResult.loggedIn] when a session now exists.
 Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
@@ -14,8 +24,11 @@ Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
   bool allowBrowse = false,
 }) async {
   final store = Provider.of<BookingStore>(context, listen: false);
-  if (store.isLoggedIn) {
+  if (await _hasStudentSession(store)) {
     return StudentLoginGateResult.loggedIn;
+  }
+  if (!context.mounted) {
+    return StudentLoginGateResult.cancelled;
   }
 
   final choice = await showDialog<StudentLoginChoice>(
@@ -23,7 +36,8 @@ Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
     builder: (dialogContext) => AlertDialog(
       title: const Text('Log in first'),
       content: const Text(
-        'Please log in first to book a trip. Use your Name and ID Number.',
+        'Please log in first to book a trip. Use your First Name, Last Name, '
+        'and ID Number.',
       ),
       actions: [
         if (allowBrowse)
@@ -61,9 +75,51 @@ Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
       : StudentLoginGateResult.cancelled;
 }
 
-/// Opens the Name + ID Number login screen and returns whether it succeeded.
+/// Prompts for login before a student-only action such as viewing My Booking
+/// or My E-Ticket. Returns true when the student is signed in afterwards.
+Future<bool> ensureStudentLoggedIn(
+  BuildContext context, {
+  String title = 'Log in first',
+  String message = 'Please log in first to continue.',
+}) async {
+  final store = Provider.of<BookingStore>(context, listen: false);
+  if (await _hasStudentSession(store)) {
+    return true;
+  }
+  if (!context.mounted) {
+    return false;
+  }
+
+  final shouldLogin = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Not Now'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Log In'),
+        ),
+      ],
+    ),
+  );
+
+  if (shouldLogin != true || !context.mounted) {
+    return false;
+  }
+  return openStudentLogin(context);
+}
+
+/// Opens the First Name + Last Name + ID Number login screen and returns
+/// whether it succeeded.
 Future<bool> openStudentLogin(
   BuildContext context, {
+  String? initialFirstName,
+  String? initialLastName,
   String? initialName,
   String? initialId,
   String? message,
@@ -73,6 +129,8 @@ Future<bool> openStudentLogin(
     MaterialPageRoute(
       builder: (_) => StudentLoginScreen(
         message: message,
+        initialFirstName: initialFirstName,
+        initialLastName: initialLastName,
         initialName: initialName,
         initialId: initialId,
       ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/booking.dart';
@@ -8,6 +10,8 @@ import '../widgets/offline_notice_card.dart';
 const String _prefsBookingRefKey = 'current_booking_reference';
 const String _prefsStudentIdKey = 'current_student_id';
 const String _prefsStudentNameKey = 'current_student_name';
+const String _prefsStudentFirstNameKey = 'current_student_first_name';
+const String _prefsStudentLastNameKey = 'current_student_last_name';
 
 /// Shift filter applied client-side to the loaded trip list.
 enum TripShiftFilter { all, morning, afternoon }
@@ -37,8 +41,8 @@ class BookingStore extends ChangeNotifier {
   final DateTime Function() _clock;
 
   BookingStore({ApiClient? apiClient, DateTime Function()? clock})
-      : _apiClient = apiClient ?? ApiClient(),
-        _clock = clock ?? DateTime.now;
+    : _apiClient = apiClient ?? ApiClient(),
+      _clock = clock ?? DateTime.now;
 
   /// Current local time. Overridable in tests so date-dependent UI is
   /// deterministic regardless of the real calendar.
@@ -50,13 +54,46 @@ class BookingStore extends ChangeNotifier {
   String? errorMessage;
   bool offlineError = false;
 
-  /// Logged-in student session (Name + normalized ID Number). Booking is only
-  /// allowed while this session is complete.
-  String? _studentName;
+  /// True once the persisted student session has been read.
+  bool sessionRestored = false;
+
+  /// The pending background booking lookup for the active student.
+  Future<void>? _bookingRestoreFuture;
+
+  /// Shared in-flight startup restore so concurrent callers (app bootstrap and
+  /// an action gate) never read SharedPreferences twice or race each other.
+  Future<void>? _sessionRestoreFuture;
+
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    // An in-flight lookup may complete after the store is disposed (e.g. a
+    // widget test tearing down). Never touch ChangeNotifier state after that.
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  /// Logged-in student session (First Name + Last Name + normalized ID
+  /// Number). Booking is only allowed while this session is complete. The
+  /// combined [studentName] is kept for legacy widgets/fields that still
+  /// expect a single display name.
+  String? _studentFirstName;
+  String? _studentLastName;
   String? _studentId;
 
-  String? get studentName => _studentName;
+  String? get studentFirstName => _studentFirstName;
+  String? get studentLastName => _studentLastName;
   String? get studentId => _studentId;
+
+  String? get studentName {
+    final first = _studentFirstName;
+    final last = _studentLastName;
+    if ((first == null || first.isEmpty) && (last == null || last.isEmpty)) {
+      return null;
+    }
+    return [first ?? '', last ?? ''].where((p) => p.isNotEmpty).join(' ');
+  }
 
   /// Returns true when [raw] is a student ID in the strict format
   /// ^\d{2}-\d{5}$ (two digits, a dash, and five digits, e.g. 24-68943)
@@ -66,8 +103,12 @@ class BookingStore extends ChangeNotifier {
     return studentIdPattern.hasMatch(raw.trim());
   }
 
-  bool get isLoggedIn =>
-      (_studentName?.isNotEmpty ?? false) && (_studentId?.isNotEmpty ?? false);
+  bool get isLoggedIn {
+    final hasName =
+        (_studentFirstName?.isNotEmpty ?? false) ||
+        (_studentLastName?.isNotEmpty ?? false);
+    return hasName && (_studentId?.isNotEmpty ?? false);
+  }
 
   /// Selected calendar date (date-only), or null to show all upcoming
   /// weekdays.
@@ -76,30 +117,109 @@ class BookingStore extends ChangeNotifier {
   /// Client-side shift filter over the loaded trips.
   TripShiftFilter shiftFilter = TripShiftFilter.all;
 
+  /// Restores the persisted student session. This is intentionally fast: it
+  /// only reads SharedPreferences so the main page can appear immediately
+  /// while the saved session is applied in the background. The active booking
+  /// is refreshed afterwards.
+  Future<void> restoreSession() {
+    if (sessionRestored) return Future<void>.value();
+    return _sessionRestoreFuture ??= _restoreSessionOnce();
+  }
+
+  Future<void> _restoreSessionOnce() async {
+    try {
+      await _restoreStudentSession();
+    } finally {
+      sessionRestored = true;
+      notifyListeners();
+      _bookingRestoreFuture = _restoreBookingReference();
+      unawaited(_bookingRestoreFuture!);
+    }
+  }
+
+  /// Full startup (session + active booking + trips). Kept for callers and
+  /// tests that need everything loaded before proceeding.
   Future<void> initialize() async {
-    await _restoreStudentSession();
-    await _restoreBookingReference();
+    await restoreSession();
+    final pending = _bookingRestoreFuture;
+    if (pending != null) {
+      await pending;
+    }
     await loadTrips();
   }
 
-  /// Load the persisted student session (Name + normalized ID).
+  /// Load the persisted student session (First Name + Last Name + ID).
   Future<void> _restoreStudentSession() async {
     final prefs = await SharedPreferences.getInstance();
-    final name = prefs.getString(_prefsStudentNameKey)?.trim() ?? '';
+    // A student may have logged in while the read was in flight; never
+    // overwrite that fresher session with stale persisted values.
+    if (isLoggedIn) return;
+
     final id = normalizeStudentId(prefs.getString(_prefsStudentIdKey) ?? '');
-    if (name.isNotEmpty && id.isNotEmpty && isValidStudentId(id)) {
-      _studentName = name;
+    var first = _normalizeName(
+      prefs.getString(_prefsStudentFirstNameKey) ?? '',
+    );
+    var last = _normalizeName(
+      prefs.getString(_prefsStudentLastNameKey) ?? '',
+    );
+
+    // Migrate sessions saved before first/last names existed: the old key
+    // held one combined display name.
+    if (first.isEmpty && last.isEmpty) {
+      final parts = splitStudentName(
+        prefs.getString(_prefsStudentNameKey) ?? '',
+      );
+      first = parts[0];
+      last = parts[1];
+    }
+
+    if ((first.isNotEmpty || last.isNotEmpty) &&
+        id.isNotEmpty &&
+        isValidStudentId(id)) {
+      _studentFirstName = first;
+      _studentLastName = last;
       _studentId = id;
     } else {
-      _studentName = null;
+      _studentFirstName = null;
+      _studentLastName = null;
       _studentId = null;
     }
   }
 
-  Future<void> _saveStudentSession(String name, String id) async {
+  Future<void> _saveStudentSession(
+    String firstName,
+    String lastName,
+    String id,
+  ) async {
+    final first = _normalizeName(firstName);
+    final last = _normalizeName(lastName);
+    final full = [first, last].where((p) => p.isNotEmpty).join(' ');
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsStudentNameKey, name);
+    await prefs.setString(_prefsStudentFirstNameKey, first);
+    await prefs.setString(_prefsStudentLastNameKey, last);
+    await prefs.setString(_prefsStudentNameKey, full);
     await prefs.setString(_prefsStudentIdKey, normalizeStudentId(id));
+  }
+
+  /// Collapse repeated whitespace and trim a person's name.
+  static String _normalizeName(String raw) => raw
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .join(' ');
+
+  /// Split a combined display name into [first, last]. Everything after the
+  /// first token becomes the last name (e.g. "Budi B. Santoso" ->
+  /// ["Budi", "B. Santoso"]).
+  static List<String> splitStudentName(String raw) {
+    final parts = raw
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return const ['', ''];
+    if (parts.length == 1) return [parts.first, ''];
+    return [parts.first, parts.sublist(1).join(' ')];
   }
 
   Future<void> _clearBookingReference() async {
@@ -110,11 +230,33 @@ class BookingStore extends ChangeNotifier {
   Future<void> _restoreBookingReference() async {
     final prefs = await SharedPreferences.getInstance();
     final reference = prefs.getString(_prefsBookingRefKey);
+    final studentId = _studentId;
+
+    // Without a valid session there is no booking that can safely be shown.
+    if (studentId == null || studentId.isEmpty) {
+      current = null;
+      if (reference != null && reference.isNotEmpty) {
+        await prefs.remove(_prefsBookingRefKey);
+      }
+      return;
+    }
+
     if (reference != null && reference.isNotEmpty) {
       await refreshCurrentBooking(reference);
-    } else if ((_studentId ?? '').isNotEmpty) {
-      await refreshCurrentBookingByStudentId(_studentId!);
     }
+
+    final booking = current;
+    final ownsBooking =
+        booking != null && normalizeStudentId(booking.studentId) == studentId;
+    if (ownsBooking) return;
+
+    // The persisted reference was missing, stale, or belonged to another
+    // student. Never surface it; look the current student up instead.
+    current = null;
+    if (reference != null && reference.isNotEmpty) {
+      await prefs.remove(_prefsBookingRefKey);
+    }
+    await refreshCurrentBookingByStudentId(studentId);
   }
 
   Future<void> _saveBookingIdentity(
@@ -122,27 +264,81 @@ class BookingStore extends ChangeNotifier {
     String? studentId,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    if (reference != null && reference.isNotEmpty) {
+    final sessionId = _studentId;
+    final normalized = normalizeStudentId(studentId ?? '');
+
+    // Only persist a booking reference that belongs to the active session.
+    // This prevents a previous student's booking from leaking across accounts.
+    final ownsBooking =
+        sessionId != null &&
+        sessionId.isNotEmpty &&
+        normalized.isNotEmpty &&
+        normalized == sessionId;
+    if (reference != null && reference.isNotEmpty && ownsBooking) {
       await prefs.setString(_prefsBookingRefKey, reference);
     } else {
       await prefs.remove(_prefsBookingRefKey);
     }
-    if (studentId != null && studentId.isNotEmpty) {
-      await prefs.setString(_prefsStudentIdKey, normalizeStudentId(studentId));
-    } else {
-      await prefs.remove(_prefsStudentIdKey);
+
+    // A booking response must never overwrite the active student's identity.
+    if (sessionId != null && sessionId.isNotEmpty) {
+      await prefs.setString(_prefsStudentIdKey, sessionId);
     }
   }
 
-  /// Log in with a student Name and ID Number. Both are required; the ID is
-  /// normalized before it is persisted and used for booking lookups.
+  /// Drops every piece of state that belongs to the previously logged-in
+  /// student. Trips themselves are shared schedule data, but a cached booking
+  /// (and therefore the e-ticket) belongs to exactly one student.
+  void _resetStudentScopedState() {
+    current = null;
+    errorMessage = null;
+    offlineError = false;
+  }
+
+  /// Log in with a student First Name, Last Name, and ID Number.
+  ///
+  /// The backend `POST /students/login` is the source of truth: it creates a
+  /// new student on first use and rejects a mismatched name for an existing
+  /// Student ID. The local session is only adopted after the backend succeeds,
+  /// so a failed login never silently signs the student in locally.
+  ///
+  /// The optional two-argument form is kept for older callers/tests that still
+  /// pass a combined display name plus ID; the name is split internally.
+  ///
+  /// Switching accounts clears the previous student's cached booking before
+  /// the new session is persisted, then reloads the new student's active
+  /// booking from the backend.
   ///
   /// Returns null on success, or a user-facing error message.
-  Future<String?> signIn(String name, String idNumber) async {
-    final trimmedName = name.trim();
-    final normalizedId = normalizeStudentId(idNumber);
-    if (trimmedName.isEmpty) {
-      return 'Please enter your Name.';
+  Future<String?> signIn(
+    String firstName,
+    String lastName, [
+    String? idNumber,
+  ]) async {
+    late String rawFirst;
+    late String rawLast;
+    late String rawId;
+
+    if (idNumber == null) {
+      // Backward-compatible combined-name form: signIn('Budi B. Santoso', id).
+      final parts = splitStudentName(firstName);
+      rawFirst = parts[0];
+      rawLast = parts[1];
+      rawId = lastName;
+    } else {
+      rawFirst = firstName;
+      rawLast = lastName;
+      rawId = idNumber;
+    }
+
+    final first = _normalizeName(rawFirst);
+    final last = _normalizeName(rawLast);
+    final normalizedId = normalizeStudentId(rawId);
+    if (first.isEmpty) {
+      return 'Please enter your First Name.';
+    }
+    if (last.isEmpty) {
+      return 'Please enter your Last Name.';
     }
     if (normalizedId.isEmpty) {
       return 'Please enter your ID Number.';
@@ -151,28 +347,66 @@ class BookingStore extends ChangeNotifier {
       return 'Invalid ID number';
     }
 
-    await _clearBookingReference();
-    _studentName = trimmedName;
-    _studentId = normalizedId;
-    await _saveStudentSession(trimmedName, normalizedId);
-    current = null;
-    clearError(notify: false);
-    notifyListeners();
-    return null;
+    try {
+      final student = await _apiClient.loginStudent(
+        studentId: normalizedId,
+        firstName: first,
+        lastName: last,
+      );
+
+      // Adopt the identity returned by the backend so both names stay in sync
+      // with the students table.
+      final serverFirst = _normalizeName(student.firstName);
+      final serverLast = _normalizeName(student.lastName);
+      _studentFirstName = serverFirst.isEmpty ? first : serverFirst;
+      _studentLastName = serverLast.isEmpty ? last : serverLast;
+      final serverId = normalizeStudentId(student.studentId);
+      _studentId = serverId.isEmpty ? normalizedId : serverId;
+
+      _resetStudentScopedState();
+      await _clearBookingReference();
+      await _saveStudentSession(
+        _studentFirstName!,
+        _studentLastName!,
+        _studentId!,
+      );
+      notifyListeners();
+
+      // Reload this student's booking/e-ticket history without blocking login.
+      _bookingRestoreFuture = refreshCurrentBookingByStudentId(_studentId!);
+      unawaited(_bookingRestoreFuture!);
+      return null;
+    } on ApiException catch (e) {
+      if (isOfflineError(e)) {
+        return _handleError(e, 'Login failed');
+      }
+      // Show the backend's clear message (e.g. Student ID already registered
+      // under a different name) instead of logging in locally.
+      final msg = e.detail ?? e.message;
+      _setError(msg);
+      return msg;
+    } catch (e) {
+      return _handleError(e, 'Login failed');
+    }
   }
 
   /// Clear the locally persisted student session and any local booking state.
   /// The server-side booking (if any) is left untouched.
   Future<void> signOut() async {
+    // Clear the live session first so responses for the old student can no
+    // longer repopulate the store while prefs are being removed.
+    _studentFirstName = null;
+    _studentLastName = null;
+    _studentId = null;
+    _resetStudentScopedState();
+    notifyListeners();
+
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_prefsStudentFirstNameKey);
+    await prefs.remove(_prefsStudentLastNameKey);
     await prefs.remove(_prefsStudentNameKey);
     await prefs.remove(_prefsStudentIdKey);
     await prefs.remove(_prefsBookingRefKey);
-    _studentName = null;
-    _studentId = null;
-    current = null;
-    clearError(notify: false);
-    notifyListeners();
   }
 
   /// Refresh the active booking for the currently logged-in student. Falls
@@ -320,10 +554,16 @@ class BookingStore extends ChangeNotifier {
         studentId: normalizedId,
       );
       current = Booking.fromBookingOut(response.booking, response.trip);
-      _studentName = trimmedName;
+      final parts = splitStudentName(trimmedName);
+      _studentFirstName = parts[0];
+      _studentLastName = parts[1];
       _studentId = normalizedId;
       await _saveBookingIdentity(current!.reference, current!.studentId);
-      await _saveStudentSession(trimmedName, current!.studentId);
+      await _saveStudentSession(
+        _studentFirstName ?? '',
+        _studentLastName ?? '',
+        current!.studentId,
+      );
       await loadTrips();
       return null;
     } on ApiException catch (e) {
@@ -343,7 +583,7 @@ class BookingStore extends ChangeNotifier {
   /// Books a trip using the currently logged-in student (persisted Name + ID).
   /// Returns null on success or an error message.
   Future<String?> bookForCurrentStudent(Trip trip) async {
-    final name = _studentName;
+    final name = studentName;
     final id = _studentId;
     if (name == null || name.isEmpty || id == null || id.isEmpty) {
       return 'Please log in first to book a trip.';
@@ -359,7 +599,15 @@ class BookingStore extends ChangeNotifier {
     clearError(notify: false);
     try {
       final response = await _apiClient.getBooking(ref);
-      current = Booking.fromBookingOut(response.booking, response.trip);
+      final booking = Booking.fromBookingOut(response.booking, response.trip);
+      final sessionId = _studentId;
+      // Ignore a booking that arrived for an account that is no longer active.
+      if (sessionId == null ||
+          sessionId.isEmpty ||
+          normalizeStudentId(booking.studentId) != sessionId) {
+        return;
+      }
+      current = booking;
       await _saveBookingIdentity(current!.reference, current!.studentId);
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
@@ -385,6 +633,9 @@ class BookingStore extends ChangeNotifier {
     clearError(notify: false);
     try {
       final matches = await _apiClient.lookupBookings(studentId: normalized);
+      // A response that arrives after the student switched accounts must not
+      // overwrite the new student's state.
+      if (_studentId != normalized) return;
       final now = DateTime.now();
       // Active = confirmed booking on the soonest upcoming trip.
       Booking? best;
@@ -452,6 +703,7 @@ class BookingStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _apiClient.dispose();
     super.dispose();
   }

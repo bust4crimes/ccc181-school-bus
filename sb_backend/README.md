@@ -38,13 +38,15 @@ sb_backend/
 │   ├── main.py               # FastAPI app, CORS, routers, startup seeding
 │   ├── config.py             # pydantic-settings (.env)
 │   ├── database.py           # SQLAlchemy engine / session
-│   ├── models.py             # Trip, Booking ORM models (+ schedule properties)
-│   ├── schemas.py            # Pydantic v2 schemas + shared build_trip_out
+│   ├── models.py             # Trip, Booking, Student ORM models
+│   ├── schemas.py            # Pydantic v2 schemas + shared response builders
 │   ├── schedule.py           # Default Mon-Fri trip templates + helpers
 │   ├── seed.py               # ensure_schedule(): idempotent schedule seeding
+│   ├── student_service.py    # Split names + ensure a booking's student exists
 │   └── routers/
 │       ├── trips.py          # GET /trips
 │       ├── bookings.py       # POST /bookings, GET /bookings/lookup, GET /bookings/{ref}, POST /bookings/{ref}/cancel
+│       ├── students.py       # POST /students/login (passwordless)
 │       └── staff.py          # POST /staff/scan, /staff/confirm-boarding
 ├── requirements.txt
 ├── .env.example
@@ -52,6 +54,7 @@ sb_backend/
 └── tests/                    # pytest suite (in-memory SQLite, no MySQL needed)
     ├── conftest.py
     ├── test_bookings.py
+    ├── test_students.py
     └── test_trips.py
 ```
 
@@ -93,7 +96,9 @@ origin.
 ```bash
 mysql -u root -p < sql/schema.sql
 ```
-This creates database `sb_app` and the `trips`/`bookings` tables. The default
+This creates database `sb_app` and the `trips`/`bookings`/`students` tables. The
+backend also calls `Base.metadata.create_all(...)` on startup, so an existing
+database gets the new `students` table without dropping trips or bookings. The default
 Mon–Fri trip schedule is **generated automatically when the backend starts**:
 on every startup the seeder purges stale, legacy and weekend trips and
 idempotently inserts the weekday schedule for today → +14 days. To seed
@@ -119,6 +124,10 @@ Swagger UI: http://localhost:8000/docs
 - 30 booking spots per trip; `confirmed` + `used` never exceed capacity
   (row-level `SELECT ... FOR UPDATE` inside transactions).
 - No seat numbers; one confirmed booking = 1 spot.
+- Passwordless `students` accounts: `POST /students/login` stores
+  `first_name`/`last_name` separately and matches both case-insensitively for
+  an existing Student ID. Creating a booking also creates the students row if
+  it is missing; bookings keep the combined `student_name` for compatibility.
 - Statuses: `confirmed`, `cancelled`, `used`.
 - Booking on a full trip → `409`; on a started trip → `400`.
 - Cancellation only before trip departure; frees 1 spot (`booked -= 1`) inside a transaction.
@@ -132,6 +141,14 @@ Swagger UI: http://localhost:8000/docs
 Health:
 ```bash
 curl http://localhost:8000/health
+```
+
+Passwordless student login (first use creates the student; an existing Student
+ID with a different name returns `409`):
+```bash
+curl -X POST http://localhost:8000/students/login \
+  -H "Content-Type: application/json" \
+  -d '{"student_id":"22-12345","first_name":"Amina","last_name":"Hassan"}'
 ```
 
 List trips — weekday schedule for the next two weeks, each trip showing

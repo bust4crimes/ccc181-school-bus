@@ -181,7 +181,8 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                 onPressed: () async {
                   final updated = await openStudentLogin(
                     context,
-                    initialName: store.studentName,
+                    initialFirstName: store.studentFirstName,
+                    initialLastName: store.studentLastName,
                     initialId: store.studentId,
                     message:
                         'Enter the new student details to switch accounts.',

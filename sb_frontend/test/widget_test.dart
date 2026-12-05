@@ -46,6 +46,34 @@ Map<String, dynamic> _tripJson({
   'time': time,
 };
 
+/// Builds a `/bookings/lookup`-shaped response for one student with a future
+/// confirmed trip, so restored bookings are treated as active.
+Map<String, dynamic> _bookingResponseFor({
+  required String name,
+  required String id,
+  required String reference,
+  String tripId = '20300102-M1-0800',
+}) => {
+  'booking': {
+    'id': 1,
+    'reference': reference,
+    'trip_id': tripId,
+    'student_name': name,
+    'student_id': id,
+    'status': 'confirmed',
+    'created_at': '2026-12-01T08:00:00.000Z',
+  },
+  'trip': _tripJson(
+    id: tripId,
+    from: _sg,
+    to: _ils,
+    departure: '2030-01-02T08:00:00',
+    label: 'M1',
+    shift: 'morning',
+    time: '08:00',
+  ),
+};
+
 List<Map<String, dynamic>> _decemberFirstTrips() => [
   _tripJson(
     id: '20261201-M1-0800',
@@ -127,6 +155,7 @@ List<Map<String, dynamic>> _tripsForDate(String date) {
 class _MockBackend {
   final List<String> dateQueries = <String>[];
   final List<String> lookupStudentIds = <String>[];
+  final Map<String, Map<String, dynamic>> bookingsByStudent = {};
   Map<String, dynamic> bookingResponse = {
     'booking': {
       'id': 86,
@@ -152,6 +181,23 @@ class _MockBackend {
   http.Client get client => MockClient((request) async {
     final path = request.url.path;
     final method = request.method;
+    if (path == '/students/login' && method == 'POST') {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final firstName = body['first_name'] as String? ?? '';
+      final lastName = body['last_name'] as String? ?? '';
+      return http.Response(
+        jsonEncode({
+          'id': 1,
+          'student_id': body['student_id'],
+          'first_name': firstName,
+          'last_name': lastName,
+          'full_name': '$firstName $lastName'.trim(),
+          'created_at': '2026-12-01T08:00:00.000Z',
+          'is_new': false,
+        }),
+        200,
+      );
+    }
     if (path == '/bookings' && method == 'POST') {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final booking = Map<String, dynamic>.from(
@@ -163,8 +209,13 @@ class _MockBackend {
       return http.Response(jsonEncode(bookingResponse), 201);
     }
     if (path == '/bookings/lookup') {
-      lookupStudentIds.add(request.url.queryParameters['student_id'] ?? '');
-      return http.Response('[]', 200);
+      final studentId = request.url.queryParameters['student_id'] ?? '';
+      lookupStudentIds.add(studentId);
+      final match = bookingsByStudent[studentId];
+      if (match == null) {
+        return http.Response('[]', 200);
+      }
+      return http.Response(jsonEncode([match]), 200);
     }
     if (path.startsWith('/bookings/SB-') && method == 'GET') {
       return http.Response(jsonEncode(bookingResponse), 200);
@@ -229,7 +280,9 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets('SchoolBusApp smoke test', (WidgetTester tester) async {
+  testWidgets('SchoolBusApp starts on the main page when logged out', (
+    WidgetTester tester,
+  ) async {
     final backend = _MockBackend();
     final store = _storeWithMock(backend);
     addTearDown(store.dispose);
@@ -237,8 +290,153 @@ void main() {
     await tester.pumpWidget(_wrapSchoolBusApp(store));
     await tester.pumpAndSettle();
 
-    expect(find.text('School Bus'), findsWidgets);
+    expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Book a Trip'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Log In'), findsOneWidget);
+    expect(find.text('Student Log In'), findsNothing);
+    expect(store.isLoggedIn, isFalse);
   });
+
+  testWidgets('SchoolBusApp restores a saved student without a login flash', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'current_student_name': 'Budi B. Santoso',
+      'current_student_id': '24-68943',
+    });
+    final backend = _MockBackend();
+    backend.bookingsByStudent['24-68943'] = _bookingResponseFor(
+      name: 'Budi B. Santoso',
+      id: '24-68943',
+      reference: 'SB-261201 0086',
+    );
+    final store = _storeWithMock(backend);
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(_wrapSchoolBusApp(store));
+    // The first frame is the main page, never the login form.
+    expect(find.text('Student Log In'), findsNothing);
+    expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    expect(find.text('School Bus'), findsWidgets);
+    expect(find.text('Signed in as'), findsOneWidget);
+    expect(find.text('Budi B. Santoso'), findsOneWidget);
+  });
+
+  testWidgets(
+    'viewing My Booking while logged out prompts login and opens the tab',
+    (WidgetTester tester) async {
+      final backend = _MockBackend();
+      final store = _storeWithMock(backend);
+      addTearDown(store.dispose);
+
+      await tester.pumpWidget(_wrapSchoolBusApp(store));
+      await tester.pumpAndSettle();
+      expect(find.text('Student Log In'), findsNothing);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'My Booking'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log in first'), findsOneWidget);
+      expect(
+        find.text('Please log in first to view your booking.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Log In'));
+      await tester.pumpAndSettle();
+      expect(find.text('Student Log In'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('student_login_first_name')),
+        'Budi',
+      );
+      await tester.enterText(
+        find.byKey(const Key('student_login_last_name')),
+        'B. Santoso',
+      );
+      await tester.enterText(
+        find.byKey(const Key('student_login_id')),
+        '24-68943',
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.pumpAndSettle();
+
+      expect(store.isLoggedIn, isTrue);
+      // Login returns the student to the requested destination.
+      expect(find.text('No Booking Found'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'viewing My E-Ticket from the bottom nav prompts login and opens the tab',
+    (WidgetTester tester) async {
+      final backend = _MockBackend();
+      final store = _storeWithMock(backend);
+      addTearDown(store.dispose);
+
+      await tester.pumpWidget(_wrapSchoolBusApp(store));
+      await tester.pumpAndSettle();
+      expect(find.text('Student Log In'), findsNothing);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('E-Ticket'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Log in first'), findsOneWidget);
+      expect(
+        find.text('Please log in first to view your e-ticket.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Log In'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('student_login_first_name')),
+        'Budi',
+      );
+      await tester.enterText(
+        find.byKey(const Key('student_login_last_name')),
+        'B. Santoso',
+      );
+      await tester.enterText(
+        find.byKey(const Key('student_login_id')),
+        '24-68943',
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.pumpAndSettle();
+
+      expect(store.isLoggedIn, isTrue);
+      expect(find.text('No Active E-Ticket'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'cancelling the student login prompt keeps the main page visible',
+    (WidgetTester tester) async {
+      final backend = _MockBackend();
+      final store = _storeWithMock(backend);
+      addTearDown(store.dispose);
+
+      await tester.pumpWidget(_wrapSchoolBusApp(store));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'My E-Ticket'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Not Now'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
+      expect(find.text('Student Log In'), findsNothing);
+      expect(store.isLoggedIn, isFalse);
+    },
+  );
 
   testWidgets('home screen exposes no staff entry point', (
     WidgetTester tester,
@@ -267,6 +465,7 @@ void main() {
     final backend = _MockBackend();
     final store = _storeWithMock(backend);
     addTearDown(store.dispose);
+    await store.signIn('Budi B. Santoso', '24-68943');
 
     await tester.pumpWidget(_wrapApp(store));
     await tester.pumpAndSettle();
@@ -321,14 +520,15 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Log In'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.text('Student Log In'), findsOneWidget);
-    expect(find.widgetWithText(TextField, 'Name'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'First Name'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Last Name'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'ID Number'), findsOneWidget);
   });
 
   testWidgets(
-    'logging in with Name and ID enables booking and persists across reloads',
+    'logging in with First Name, Last Name, and ID enables booking and persists across reloads',
     (WidgetTester tester) async {
       final backend = _MockBackend();
       final store = _storeWithMock(backend);
@@ -341,8 +541,12 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const Key('student_login_name')),
-        'Budi B. Santoso',
+        find.byKey(const Key('student_login_first_name')),
+        'Budi',
+      );
+      await tester.enterText(
+        find.byKey(const Key('student_login_last_name')),
+        'B. Santoso',
       );
       await tester.enterText(
         find.byKey(const Key('student_login_id')),
@@ -739,6 +943,146 @@ void main() {
     expect(prefs.getString('current_student_id'), isNull);
   });
 
+  test(
+    'restart restores the saved student and reloads their booking',
+    () async {
+      final first = _MockBackend();
+      final store = _storeWithMock(first);
+      addTearDown(store.dispose);
+      await store.signIn('Budi B. Santoso', '24-68943');
+
+      final backend = _MockBackend();
+      backend.bookingsByStudent['24-68943'] = _bookingResponseFor(
+        name: 'Budi B. Santoso',
+        id: '24-68943',
+        reference: 'SB-A',
+      );
+      final reloaded = _storeWithMock(backend);
+      addTearDown(reloaded.dispose);
+      await reloaded.initialize();
+
+      expect(reloaded.isLoggedIn, isTrue);
+      expect(reloaded.studentName, 'Budi B. Santoso');
+      expect(reloaded.studentId, '24-68943');
+      expect(backend.lookupStudentIds, contains('24-68943'));
+      expect(reloaded.current?.reference, 'SB-A');
+      expect(reloaded.current?.studentId, '24-68943');
+    },
+  );
+
+  test(
+    'switching students clears the previous booking and loads the new one',
+    () async {
+      final backend = _MockBackend();
+      backend.bookingsByStudent['24-68943'] = _bookingResponseFor(
+        name: 'Budi B. Santoso',
+        id: '24-68943',
+        reference: 'SB-A',
+      );
+      backend.bookingsByStudent['25-12345'] = _bookingResponseFor(
+        name: 'Maria L. Cruz',
+        id: '25-12345',
+        reference: 'SB-B',
+      );
+      final store = _storeWithMock(backend);
+      addTearDown(store.dispose);
+
+      await store.signIn('Budi B. Santoso', '24-68943');
+      await store.refreshCurrentBookingByStudentId('24-68943');
+      expect(store.current?.reference, 'SB-A');
+
+      await store.signIn('Maria L. Cruz', '25-12345');
+      // Student A's booking must never survive the switch.
+      expect(store.current?.studentId, isNot('24-68943'));
+      expect(store.studentName, 'Maria L. Cruz');
+      expect(store.studentId, '25-12345');
+
+      await store.refreshCurrentBookingByStudentId('25-12345');
+      expect(store.current?.reference, 'SB-B');
+      expect(store.current?.studentId, '25-12345');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('current_student_name'), 'Maria L. Cruz');
+      expect(prefs.getString('current_student_id'), '25-12345');
+      expect(prefs.getString('current_booking_reference'), 'SB-B');
+    },
+  );
+
+  test('signing back in as the first student reloads their booking', () async {
+    final backend = _MockBackend();
+    backend.bookingsByStudent['24-68943'] = _bookingResponseFor(
+      name: 'Budi B. Santoso',
+      id: '24-68943',
+      reference: 'SB-A',
+    );
+    backend.bookingsByStudent['25-12345'] = _bookingResponseFor(
+      name: 'Maria L. Cruz',
+      id: '25-12345',
+      reference: 'SB-B',
+    );
+    final store = _storeWithMock(backend);
+    addTearDown(store.dispose);
+
+    await store.signIn('Budi B. Santoso', '24-68943');
+    await store.refreshCurrentBookingByStudentId('24-68943');
+    expect(store.current?.reference, 'SB-A');
+
+    await store.signIn('Maria L. Cruz', '25-12345');
+    await store.refreshCurrentBookingByStudentId('25-12345');
+    expect(store.current?.reference, 'SB-B');
+
+    await store.signIn('Budi B. Santoso', '24-68943');
+    await store.refreshCurrentBookingByStudentId('24-68943');
+    expect(store.current?.reference, 'SB-A');
+    expect(store.current?.studentId, '24-68943');
+  });
+
+  test('sign out clears the cached booking and persisted reference', () async {
+    final backend = _MockBackend();
+    backend.bookingsByStudent['24-68943'] = _bookingResponseFor(
+      name: 'Budi B. Santoso',
+      id: '24-68943',
+      reference: 'SB-A',
+    );
+    final store = _storeWithMock(backend);
+    addTearDown(store.dispose);
+
+    await store.signIn('Budi B. Santoso', '24-68943');
+    await store.refreshCurrentBookingByStudentId('24-68943');
+    expect(store.current, isNotNull);
+
+    await store.signOut();
+    expect(store.current, isNull);
+    expect(store.isLoggedIn, isFalse);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('current_student_name'), isNull);
+    expect(prefs.getString('current_student_id'), isNull);
+    expect(prefs.getString('current_booking_reference'), isNull);
+  });
+
+  test('a saved booking reference from another student is ignored', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'current_student_name': 'Maria L. Cruz',
+      'current_student_id': '25-12345',
+      'current_booking_reference': 'SB-A',
+    });
+    final backend = _MockBackend();
+    backend.bookingsByStudent['25-12345'] = _bookingResponseFor(
+      name: 'Maria L. Cruz',
+      id: '25-12345',
+      reference: 'SB-B',
+    );
+    final store = _storeWithMock(backend);
+    addTearDown(store.dispose);
+
+    await store.initialize();
+
+    expect(store.studentId, '25-12345');
+    expect(store.current?.reference, 'SB-B');
+    expect(store.current?.studentId, '25-12345');
+  });
+
   test('BookingStore blocks booking until a student is logged in', () async {
     final backend = _MockBackend();
     final store = _storeWithMock(backend);
@@ -902,8 +1246,12 @@ void main() {
     expect(find.text('Student Log In'), findsOneWidget);
 
     await tester.enterText(
-      find.byKey(const Key('student_login_name')),
-      'Maria L. Cruz',
+      find.byKey(const Key('student_login_first_name')),
+      'Maria',
+    );
+    await tester.enterText(
+      find.byKey(const Key('student_login_last_name')),
+      'L. Cruz',
     );
     await tester.enterText(
       find.byKey(const Key('student_login_id')),
@@ -937,8 +1285,12 @@ void main() {
       await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const Key('student_login_name')),
-        'Budi B. Santoso',
+        find.byKey(const Key('student_login_first_name')),
+        'Budi',
+      );
+      await tester.enterText(
+        find.byKey(const Key('student_login_last_name')),
+        'B. Santoso',
       );
       await tester.enterText(
         find.byKey(const Key('student_login_id')),
@@ -986,8 +1338,12 @@ void main() {
     expect(idField().controller?.text, '24-68A43');
 
     await tester.enterText(
-      find.byKey(const Key('student_login_name')),
-      'Budi B. Santoso',
+      find.byKey(const Key('student_login_first_name')),
+      'Budi',
+    );
+    await tester.enterText(
+      find.byKey(const Key('student_login_last_name')),
+      'B. Santoso',
     );
     await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
     await tester.pumpAndSettle();

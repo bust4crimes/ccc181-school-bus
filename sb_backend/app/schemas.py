@@ -4,7 +4,7 @@ from typing import Optional
 import re
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from app.models import Trip
+from app.models import Student, Trip
 from app.schedule import label_for, shift_for
 
 
@@ -15,8 +15,22 @@ def to_camel(string: str) -> str:
 STUDENT_ID_PATTERN = re.compile(r"^\d{2}-\d{5}$")
 
 
+def normalize_person_name(raw: str) -> str:
+    """Trim a name and collapse repeated internal whitespace.
+
+    Raises ValueError when the normalized value is empty so Pydantic returns a
+    clear 422 validation error for blank first/last names.
+    """
+    if raw is None:
+        return raw
+    normalized = re.sub(r"\s+", " ", raw.strip())
+    if not normalized:
+        raise ValueError("This field is required.")
+    return normalized
+
+
 def normalize_student_id(raw: str) -> str:
-    """Normalize a student id on write/output.
+    r"""Normalize a student id on write/output.
 
     Trims outer whitespace, collapses internal whitespace to single spaces,
     and uppercases. e.g. '  24-01482  ' -> '24-01482'.
@@ -126,6 +140,48 @@ class BookingCreate(CamelModel):
 class BookingResponse(CamelModel):
     booking: BookingOut
     trip: TripOut
+
+
+class StudentLoginRequest(CamelModel):
+    """Passwordless login: Student ID plus the student's first and last name."""
+
+    student_id: str
+    first_name: str
+    last_name: str
+
+    @field_validator("student_id")
+    @classmethod
+    def _norm_student_id_in(cls, v: str) -> str:
+        return normalize_student_id(v)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _norm_name_in(cls, v: str) -> str:
+        return normalize_person_name(v)
+
+
+class StudentOut(BaseModel):
+    """Student login response (snake_case, as documented for this endpoint)."""
+
+    id: int
+    student_id: str
+    first_name: str
+    last_name: str
+    full_name: str
+    created_at: datetime
+    is_new: bool
+
+
+def build_student_out(student: Student, *, is_new: bool) -> StudentOut:
+    return StudentOut(
+        id=student.id,
+        student_id=student.student_id,
+        first_name=student.first_name,
+        last_name=student.last_name,
+        full_name=student.full_name,
+        created_at=student.created_at,
+        is_new=is_new,
+    )
 
 
 class ScanOut(CamelModel):

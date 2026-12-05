@@ -4,19 +4,32 @@ import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
 import '../../theme/app_theme.dart';
 
-/// Login screen used for the lightweight student flow: Name + ID Number.
-/// Persisted on the [BookingStore] and used for active-booking lookup and
-/// booking once both fields are valid.
+/// Passwordless student login: First Name + Last Name + ID Number.
+///
+/// The store calls `POST /students/login`, so an existing Student ID paired
+/// with a different name shows the backend's error instead of signing in
+/// locally. On success the session is persisted by [BookingStore].
 class StudentLoginScreen extends StatefulWidget {
   final String? message;
-  final String? initialName;
+  final String? initialFirstName;
+  final String? initialLastName;
   final String? initialId;
+
+  /// Legacy combined display name. Only used when first/last are not supplied.
+  final String? initialName;
+
+  /// When false the screen is being shown as the app's root route (startup
+  /// gate) and must not pop itself on success; the gate rebuilds in place.
+  final bool popOnSuccess;
 
   const StudentLoginScreen({
     super.key,
     this.message,
+    this.initialFirstName,
+    this.initialLastName,
     this.initialName,
     this.initialId,
+    this.popOnSuccess = true,
   });
 
   @override
@@ -25,7 +38,8 @@ class StudentLoginScreen extends StatefulWidget {
 
 class _StudentLoginScreenState extends State<StudentLoginScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _idController = TextEditingController();
   bool _submitting = false;
   String? _error;
@@ -33,13 +47,22 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
   @override
   void initState() {
     super.initState();
-    _nameController.text = widget.initialName ?? '';
+    var first = widget.initialFirstName ?? '';
+    var last = widget.initialLastName ?? '';
+    if (first.isEmpty && last.isEmpty && widget.initialName != null) {
+      final parts = BookingStore.splitStudentName(widget.initialName!);
+      first = parts[0];
+      last = parts[1];
+    }
+    _firstNameController.text = first;
+    _lastNameController.text = last;
     _idController.text = widget.initialId ?? '';
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
     _idController.dispose();
     super.dispose();
   }
@@ -55,7 +78,11 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
     final error = await Provider.of<BookingStore>(
       context,
       listen: false,
-    ).signIn(_nameController.text, _idController.text);
+    ).signIn(
+      _firstNameController.text,
+      _lastNameController.text,
+      _idController.text,
+    );
     if (!mounted) {
       return;
     }
@@ -64,8 +91,24 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
       _error = error;
     });
     if (error == null) {
-      Navigator.pop(context, true);
+      if (widget.popOnSuccess) {
+        Navigator.pop(context, true);
+      }
     }
+  }
+
+  String? _validateFirstName(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Please enter your First Name.';
+    }
+    return null;
+  }
+
+  String? _validateLastName(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Please enter your Last Name.';
+    }
+    return null;
   }
 
   /// Strict student ID format: two digits, a dash, and five digits
@@ -90,7 +133,7 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Log in with your Name and ID Number to book a trip.',
+              'Log in with your First Name, Last Name, and ID Number to book a trip.',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
@@ -124,15 +167,29 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextFormField(
-                    key: const Key('student_login_name'),
-                    controller: _nameController,
+                    key: const Key('student_login_first_name'),
+                    controller: _firstNameController,
                     decoration: const InputDecoration(
-                      labelText: 'Name',
+                      labelText: 'First Name',
                       border: OutlineInputBorder(),
                     ),
                     textCapitalization: TextCapitalization.words,
-                    autofillHints: const [AutofillHints.name],
+                    autofillHints: const [AutofillHints.givenName],
                     textInputAction: TextInputAction.next,
+                    validator: _validateFirstName,
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    key: const Key('student_login_last_name'),
+                    controller: _lastNameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Last Name',
+                      border: OutlineInputBorder(),
+                    ),
+                    textCapitalization: TextCapitalization.words,
+                    autofillHints: const [AutofillHints.familyName],
+                    textInputAction: TextInputAction.next,
+                    validator: _validateLastName,
                   ),
                   const SizedBox(height: 16),
                   TextFormField(

@@ -168,7 +168,8 @@ class _StudentAccountCard extends StatelessWidget {
   Future<void> _switchStudent(BuildContext context) async {
     await openStudentLogin(
       context,
-      initialName: store.studentName,
+      initialFirstName: store.studentFirstName,
+      initialLastName: store.studentLastName,
       initialId: store.studentId,
       message: 'Enter the new student details to switch accounts.',
     );
@@ -288,7 +289,8 @@ class _StudentAccountCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Enter your Name and ID Number to reserve a spot.',
+              'Enter your First Name, Last Name, and ID Number to reserve '
+              'a spot.',
               style: TextStyle(
                 color: AppColors.muted,
                 fontSize: 13,
