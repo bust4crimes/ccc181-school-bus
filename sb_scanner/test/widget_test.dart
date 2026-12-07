@@ -8,11 +8,13 @@ import 'package:provider/provider.dart';
 import 'package:sb_scanner/data/scanner_store.dart';
 import 'package:sb_scanner/main.dart';
 import 'package:sb_scanner/screens/scanner_home_screen.dart';
+import 'package:sb_scanner/screens/scan_result_screen.dart';
 import 'package:sb_scanner/screens/select_trip_screen.dart';
 import 'package:sb_scanner/models/booking.dart';
 import 'package:sb_scanner/models/scan_result.dart';
 import 'package:sb_scanner/models/trip.dart';
 import 'package:sb_scanner/services/api_client.dart';
+import 'package:sb_scanner/widgets/bus_loading_screen.dart';
 import 'package:sb_scanner/widgets/offline_notice_card.dart';
 
 const String _sg = 'MSU-TCTO Sanga-Sanga';
@@ -93,10 +95,13 @@ List<Map<String, dynamic>> _mixedTrips() => [
 http.Client _mockClient({
   void Function(http.Request)? onRequest,
   List<Map<String, dynamic>>? trips,
+  List<Map<String, dynamic>> Function(String? date)? tripsForDate,
 }) => MockClient((request) async {
   onRequest?.call(request);
   if (request.url.path == '/trips') {
-    return http.Response(jsonEncode(trips ?? _trips()), 200);
+    final requestedDate = request.url.queryParameters['date'];
+    final data = tripsForDate?.call(requestedDate) ?? trips ?? _trips();
+    return http.Response(jsonEncode(data), 200);
   }
   if (request.url.path == '/staff/scan') {
     final ref = request.url.queryParameters['reference'] ?? '';
@@ -138,16 +143,58 @@ http.Client _mockClient({
       200,
     );
   }
+  if (request.url.path == '/staff/confirm-boarding') {
+    final ref = request.url.queryParameters['reference'] ?? '';
+    return http.Response(
+      jsonEncode({
+        'ok': true,
+        'message': 'Boarding confirmed successfully.',
+        'booking': {
+          'id': 1,
+          'reference': ref,
+          'tripId': '20261201-M1-0800',
+          'studentName': 'Amina A. Hassan',
+          'studentId': '24-01482',
+          'status': 'used',
+          'createdAt': '2026-12-01T07:00:00',
+          'trip': _tripJson(
+            id: '20261201-M1-0800',
+            from: _sg,
+            to: _ils,
+            departure: '2026-12-01T08:00:00',
+            label: 'M1',
+            shift: 'morning',
+            time: '08:00',
+          ),
+        },
+        'trip': _tripJson(
+          id: '20261201-M1-0800',
+          from: _sg,
+          to: _ils,
+          departure: '2026-12-01T08:00:00',
+          label: 'M1',
+          shift: 'morning',
+          time: '08:00',
+        ),
+      }),
+      200,
+    );
+  }
   return http.Response('Not Found', 404);
 });
 
 ScannerStore _storeWithMock({
   DateTime Function()? now,
   List<Map<String, dynamic>>? trips,
+  List<Map<String, dynamic>> Function(String? date)? tripsForDate,
   void Function(http.Request)? onRequest,
 }) => ScannerStore(
   apiClient: ApiClient(
-    client: _mockClient(onRequest: onRequest, trips: trips),
+    client: _mockClient(
+      onRequest: onRequest,
+      trips: trips,
+      tripsForDate: tripsForDate,
+    ),
     baseUrl: 'http://test',
   ),
   now: now,
@@ -202,6 +249,17 @@ void main() {
     expect(find.text('Scan E-Ticket'), findsOneWidget);
     expect(find.text('Enter Reference Manually'), findsOneWidget);
     expect(find.textContaining('PIN'), findsNothing);
+    // No trip selected: the scanner runs in general-verification mode.
+    expect(find.textContaining('general mode'), findsOneWidget);
+    expect(find.textContaining('Choose the bus trip'), findsNothing);
+
+    // Manual entry stays available without a selected trip.
+    await tester.tap(find.text('Enter Reference Manually'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Type the booking reference shown on the student\'s e-ticket.'),
+      findsOneWidget,
+    );
   });
 
   test('ScannerStore scans and surfaces offline errors', () async {
@@ -220,6 +278,59 @@ void main() {
     expect(store.offlineError, isTrue);
     expect(store.errorMessage, isNotNull);
   });
+
+  test(
+    'ScannerStore scans without a selected trip when no trips exist',
+    () async {
+      String? sentStaffTripId;
+      final store = _storeWithMock(
+        now: () => _today,
+        onRequest: (request) {
+          if (request.url.path == '/staff/scan') {
+            sentStaffTripId = request.url.queryParameters['staff_trip_id'];
+          }
+        },
+      );
+      addTearDown(store.dispose);
+
+      // Deliberately do not load trips: this simulates a day with no schedule.
+      expect(store.trips, isEmpty);
+      expect(store.staffTrip, isNull);
+
+      final result = await store.scanReference('SB-261201 0086');
+
+      expect(result.result, ScanResult.valid);
+      expect(result.booking, isNotNull);
+      expect(result.trip, isNotNull);
+      // No trip context is sent, so the backend skips wrong-trip matching.
+      expect(sentStaffTripId, isNull);
+      expect(store.errorMessage, isNull);
+    },
+  );
+
+  test(
+    'ScannerStore blocks scans when trips exist but none is selected',
+    () async {
+      var scanRequests = 0;
+      final store = _storeWithMock(
+        now: () => _today,
+        onRequest: (request) {
+          if (request.url.path == '/staff/scan') scanRequests++;
+        },
+      );
+      addTearDown(store.dispose);
+
+      await store.loadTrips();
+      expect(store.trips, isNotEmpty);
+      expect(store.staffTrip, isNull);
+
+      final result = await store.scanReference('SB-261201 0086');
+
+      expect(result.result, ScanResult.notFound);
+      expect(result.message.toLowerCase(), contains('select the bus trip'));
+      expect(scanRequests, 0);
+    },
+  );
 
   test(
     'ScannerStore loadTrips requests today and keeps only today trips',
@@ -245,33 +356,98 @@ void main() {
     },
   );
 
-  test('ScannerStore loadTrips shows empty schedule on weekends', () async {
-    var called = false;
-    final store = ScannerStore(
-      apiClient: ApiClient(
-        client: MockClient((request) async {
-          called = true;
-          return http.Response('[]', 200);
-        }),
-        baseUrl: 'http://test',
-      ),
-      now: () => DateTime(2026, 12, 5, 8, 0),
+  test('ScannerStore loads the next weekday schedule on weekends', () async {
+    final requestedDates = <String?>[];
+    final store = _storeWithMock(
+      now: () => DateTime(2026, 12, 5, 8, 0), // Saturday
+      tripsForDate: (date) => date == '2026-12-07'
+          ? [
+              _tripJson(
+                id: '20261207-M1-0800',
+                from: _sg,
+                to: _ils,
+                departure: '2026-12-07T08:00:00',
+                label: 'M1',
+                shift: 'morning',
+                time: '08:00',
+              ),
+            ]
+          : [],
+      onRequest: (request) =>
+          requestedDates.add(request.url.queryParameters['date']),
     );
     addTearDown(store.dispose);
 
     await store.loadTrips();
 
-    expect(called, isFalse);
-    expect(store.trips, isEmpty);
+    // Saturday has no service, so the store asks for Monday instead.
+    expect(requestedDates, ['2026-12-07']);
     expect(store.isWeekendToday, isTrue);
+    expect(store.hasTripsToday, isFalse);
+    expect(store.isShowingUpcoming, isTrue);
+    expect(store.upcomingDate, DateTime(2026, 12, 7));
+    expect(store.trips.map((t) => t.id), ['20261207-M1-0800']);
   });
 
-  testWidgets('app widget boots (SchoolBusScannerApp)', (
+  test('ScannerStore stays empty when the next weekday has no trips', () async {
+    final store = _storeWithMock(
+      now: () => DateTime(2026, 12, 5, 8, 0), // Saturday
+      tripsForDate: (_) => [],
+    );
+    addTearDown(store.dispose);
+
+    await store.loadTrips();
+
+    expect(store.trips, isEmpty);
+    expect(store.isShowingUpcoming, isFalse);
+    expect(store.upcomingDate, isNull);
+  });
+
+  testWidgets('app boots through the loading screen into trip selection', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const SchoolBusScannerApp());
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(SchoolBusScannerApp(store: store));
     await tester.pump();
+
+    expect(find.byType(BusLoadingScreen), findsOneWidget);
+    expect(find.text('Select Trip for Boarding'), findsNothing);
+
+    await tester.pumpAndSettle();
+
     expect(find.text('Select Trip for Boarding'), findsOneWidget);
+    expect(find.text('M1 · Morning'), findsOneWidget);
+    expect(find.text('A1 · Afternoon'), findsOneWidget);
+  });
+
+  testWidgets('BusLoadingScreen renders scanner branding without overflow', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: BusLoadingScreen(
+          title: 'School Bus Scanner',
+          subtitle: 'Boarding validation, ready when you are.',
+          message: 'Loading trips for boarding…',
+          badge: 'BUS STAFF',
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('School Bus Scanner'), findsOneWidget);
+    expect(find.text('BUS STAFF'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Replacing the screen must dispose the AnimationController cleanly.
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('back arrow from scanner returns to trip selection', (
@@ -367,6 +543,16 @@ void main() {
     expect(find.text('M1 · Morning'), findsOneWidget);
     expect(find.text('A1 · Afternoon'), findsOneWidget);
 
+    // With trips available, the scanner cannot open until one is selected.
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          )
+          .onPressed,
+      isNull,
+    );
+
     // A fully booked trip is still selectable.
     await tester.tap(find.text('M1 · Morning'));
     await tester.pump();
@@ -380,6 +566,8 @@ void main() {
     );
 
     // Selecting an afternoon trip deselects the morning trip.
+    await tester.ensureVisible(find.text('A1 · Afternoon'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('A1 · Afternoon'));
     await tester.pump();
     expect(
@@ -406,6 +594,16 @@ void main() {
     expect(find.text('Select Trip for Boarding'), findsOneWidget);
     expect(find.text('No trips scheduled for today'), findsOneWidget);
     expect(find.text('Open Scanner'), findsOneWidget);
+
+    // The button must be enabled even with no selectable trip.
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          )
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('shows empty state on weekends', (WidgetTester tester) async {
@@ -416,7 +614,24 @@ void main() {
 
     expect(find.text('Select Trip for Boarding'), findsOneWidget);
     expect(find.text('No trips scheduled for today'), findsOneWidget);
+    expect(
+      find.text('The campus bus does not run on Saturdays or Sundays.'),
+      findsOneWidget,
+    );
     expect(find.byType(OfflineNoticeCard), findsNothing);
+
+    // Open Scanner is enabled on weekends and opens the scanner with no trip.
+    final button = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Open Scanner'),
+    );
+    expect(button.onPressed, isNotNull);
+
+    await tester.tap(find.text('Open Scanner'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scan E-Ticket'), findsOneWidget);
+    expect(find.textContaining('general mode'), findsOneWidget);
+    expect(store.staffTrip, isNull);
   });
 
   testWidgets('shows offline notice card while loading trips fails offline', (
@@ -463,31 +678,35 @@ void main() {
   });
 
   test('Trip status uses full datetime and parses hasEnded', () {
-    final futureJson = _tripJson(
-      id: '20300102-M1-0800',
-      from: _sg,
-      to: _ils,
-      departure: '2030-01-02T08:00:00',
-      label: 'M1',
-      shift: 'morning',
-      time: '08:00',
-    )..remove('hasStarted')
-     ..remove('hasEnded');
+    final futureJson =
+        _tripJson(
+            id: '20300102-M1-0800',
+            from: _sg,
+            to: _ils,
+            departure: '2030-01-02T08:00:00',
+            label: 'M1',
+            shift: 'morning',
+            time: '08:00',
+          )
+          ..remove('hasStarted')
+          ..remove('hasEnded');
     final future = Trip.fromJson(futureJson);
     expect(future.hasStarted, isFalse);
     expect(future.hasEnded, isFalse);
     expect(future.endDt, DateTime(2030, 1, 2, 8, 30));
 
-    final pastJson = _tripJson(
-      id: '20200102-M1-0800',
-      from: _sg,
-      to: _ils,
-      departure: '2020-01-02T08:00:00',
-      label: 'M1',
-      shift: 'morning',
-      time: '08:00',
-    )..remove('hasStarted')
-     ..remove('hasEnded');
+    final pastJson =
+        _tripJson(
+            id: '20200102-M1-0800',
+            from: _sg,
+            to: _ils,
+            departure: '2020-01-02T08:00:00',
+            label: 'M1',
+            shift: 'morning',
+            time: '08:00',
+          )
+          ..remove('hasStarted')
+          ..remove('hasEnded');
     final past = Trip.fromJson(pastJson);
     expect(past.hasStarted, isTrue);
     expect(past.hasEnded, isTrue);
@@ -505,6 +724,46 @@ void main() {
       ),
     );
     expect(flagged.hasEnded, isTrue);
+  });
+
+  test('ScannerStore refuses to confirm a ticket for another trip', () async {
+    final selectedTrip = Trip.fromJson(
+      _tripJson(
+        id: '20261201-M1-0800',
+        from: _sg,
+        to: _ils,
+        departure: '2026-12-01T08:00:00',
+        label: 'M1',
+        shift: 'morning',
+        time: '08:00',
+      ),
+    );
+    final ticketTrip = Trip.fromJson(
+      _tripJson(
+        id: '20261201-A1-1330',
+        from: _sg,
+        to: _ils,
+        departure: '2026-12-01T13:30:00',
+        label: 'A1',
+        shift: 'afternoon',
+        time: '13:30',
+      ),
+    );
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+    store.setStaffTrip(selectedTrip);
+
+    final error = await store.confirmBoarding(
+      Booking(
+        reference: 'SB-261201 0086',
+        studentName: 'Amina A. Hassan',
+        studentId: '24-01482',
+        trip: ticketTrip,
+      ),
+    );
+
+    expect(error, isNotNull);
+    expect(error!.toLowerCase(), contains('different bus trip'));
   });
 
   test('ScannerStore blocks scans and boarding on an ended trip', () async {
@@ -576,9 +835,7 @@ void main() {
 
     // The manual-entry sheet must not open for an ended trip.
     expect(
-      find.text(
-        'Type the booking reference shown on the student\'s e-ticket.',
-      ),
+      find.text('Type the booking reference shown on the student\'s e-ticket.'),
       findsNothing,
     );
   });
@@ -616,5 +873,272 @@ void main() {
 
     expect(find.text('Trip Ended'), findsOneWidget);
     expect(find.text('Scheduled'), findsOneWidget);
+  });
+
+  testWidgets('weekend shows upcoming trips and requires a selection', (
+    WidgetTester tester,
+  ) async {
+    final store = _storeWithMock(
+      now: () => DateTime(2026, 12, 5, 8, 0), // Saturday
+      tripsForDate: (date) => date == '2026-12-07'
+          ? [
+              _tripJson(
+                id: '20261207-M1-0800',
+                from: _sg,
+                to: _ils,
+                departure: '2026-12-07T08:00:00',
+                label: 'M1',
+                shift: 'morning',
+                time: '08:00',
+              ),
+            ]
+          : [],
+    );
+    addTearDown(store.dispose);
+
+    await _pumpSelectTripScreen(tester, store);
+
+    expect(find.text('No trips scheduled today (weekend)'), findsOneWidget);
+    expect(find.textContaining('Showing the next available trips'), findsOneWidget);
+    expect(find.text('M1 · Morning'), findsOneWidget);
+
+    // A trip is available, so a selection is required before scanning.
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('M1 · Morning'));
+    await tester.pump();
+
+    final button = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Open Scanner'),
+    );
+    expect(button.onPressed, isNotNull);
+
+    await tester.tap(find.text('Open Scanner'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scan E-Ticket'), findsOneWidget);
+    expect(find.text('Trip matching enforced'), findsOneWidget);
+    expect(find.textContaining('next available trip'), findsOneWidget);
+    expect(store.staffTrip?.id, '20261207-M1-0800');
+  });
+
+  testWidgets('scan result confirms a matching trip and allows boarding', (
+    WidgetTester tester,
+  ) async {
+    final tripJson = _tripJson(
+      id: '20261201-M1-0800',
+      from: _sg,
+      to: _ils,
+      departure: '2026-12-01T08:00:00',
+      label: 'M1',
+      shift: 'morning',
+      time: '08:00',
+    );
+    final trip = Trip.fromJson(tripJson);
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+    store.setStaffTrip(trip);
+
+    final scanOut = ScanOut(
+      result: ScanResult.valid,
+      message: 'Valid ticket. Proceed to confirm boarding.',
+      booking: BookingOut.fromJson({
+        'id': 1,
+        'reference': 'SB-261201 0086',
+        'tripId': trip.id,
+        'studentName': 'Amina A. Hassan',
+        'studentId': '24-01482',
+        'status': 'confirmed',
+        'createdAt': '2026-12-01T07:00:00',
+      }),
+      trip: trip,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ScannerStore>.value(
+        value: store,
+        child: MaterialApp(home: ScanResultScreen(scanOut: scanOut)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('TRIP MATCH CONFIRMED'), findsOneWidget);
+    expect(find.text('Amina A. Hassan'), findsOneWidget);
+    expect(find.text('24-01482'), findsOneWidget);
+    expect(find.text('Trip matches your selection'), findsOneWidget);
+    expect(find.text('Confirm Boarding'), findsOneWidget);
+  });
+
+  testWidgets(
+    'confirmed boarding replaces invalid result with success header',
+    (WidgetTester tester) async {
+      final tripJson = _tripJson(
+        id: '20261201-M1-0800',
+        from: _sg,
+        to: _ils,
+        departure: '2026-12-01T08:00:00',
+        label: 'M1',
+        shift: 'morning',
+        time: '08:00',
+      );
+      final trip = Trip.fromJson(tripJson);
+      final store = _storeWithMock(now: () => _today);
+      addTearDown(store.dispose);
+      store.setStaffTrip(trip);
+
+      final scanOut = ScanOut(
+        result: ScanResult.valid,
+        message: 'Valid ticket. Proceed to confirm boarding.',
+        booking: BookingOut.fromJson({
+          'id': 1,
+          'reference': 'SB-261201 0086',
+          'tripId': trip.id,
+          'studentName': 'Amina A. Hassan',
+          'studentId': '24-01482',
+          'status': 'confirmed',
+          'createdAt': '2026-12-01T07:00:00',
+        }),
+        trip: trip,
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<ScannerStore>.value(
+          value: store,
+          child: MaterialApp(home: ScanResultScreen(scanOut: scanOut)),
+        ),
+      );
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Confirm Boarding'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm Boarding'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('TICKET CONFIRMED SUCCESSFULLY'), findsOneWidget);
+      expect(find.text('INVALID TICKET'), findsNothing);
+      expect(find.text('Boarding Confirmed Successfully!'), findsNothing);
+      expect(find.text('Confirm Boarding'), findsNothing);
+      expect(find.text('Scan Next Ticket'), findsOneWidget);
+      expect(find.text('USED'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a previously used ticket still shows INVALID TICKET', (
+    WidgetTester tester,
+  ) async {
+    final tripJson = _tripJson(
+      id: '20261201-M1-0800',
+      from: _sg,
+      to: _ils,
+      departure: '2026-12-01T08:00:00',
+      label: 'M1',
+      shift: 'morning',
+      time: '08:00',
+    );
+    final trip = Trip.fromJson(tripJson);
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+    store.setStaffTrip(trip);
+
+    final scanOut = ScanOut(
+      result: ScanResult.alreadyUsed,
+      message: 'This ticket has already been used and scanned previously.',
+      booking: BookingOut.fromJson({
+        'id': 1,
+        'reference': 'SB-261201 0086',
+        'tripId': trip.id,
+        'studentName': 'Amina A. Hassan',
+        'studentId': '24-01482',
+        'status': 'used',
+        'createdAt': '2026-12-01T07:00:00',
+      }),
+      trip: trip,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ScannerStore>.value(
+        value: store,
+        child: MaterialApp(home: ScanResultScreen(scanOut: scanOut)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('INVALID TICKET'), findsOneWidget);
+    expect(
+      find.text('This ticket has already been used and scanned previously.'),
+      findsOneWidget,
+    );
+    expect(find.text('TICKET CONFIRMED SUCCESSFULLY'), findsNothing);
+    expect(find.text('Boarding Confirmed Successfully!'), findsNothing);
+    expect(find.text('Scan Next Ticket'), findsOneWidget);
+  });
+
+  testWidgets('scan result clearly rejects a ticket from another trip', (
+    WidgetTester tester,
+  ) async {
+    final selectedTrip = Trip.fromJson(
+      _tripJson(
+        id: '20261201-A1-1330',
+        from: _sg,
+        to: _ils,
+        departure: '2026-12-01T13:30:00',
+        label: 'A1',
+        shift: 'afternoon',
+        time: '13:30',
+      ),
+    );
+    final ticketTrip = Trip.fromJson(
+      _tripJson(
+        id: '20261201-M1-0800',
+        from: _sg,
+        to: _ils,
+        departure: '2026-12-01T08:00:00',
+        label: 'M1',
+        shift: 'morning',
+        time: '08:00',
+      ),
+    );
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+    store.setStaffTrip(selectedTrip);
+
+    final scanOut = ScanOut(
+      result: ScanResult.valid,
+      message: 'Valid ticket.',
+      booking: BookingOut.fromJson({
+        'id': 1,
+        'reference': 'SB-261201 0086',
+        'tripId': ticketTrip.id,
+        'studentName': 'Amina A. Hassan',
+        'studentId': '24-01482',
+        'status': 'confirmed',
+        'createdAt': '2026-12-01T07:00:00',
+      }),
+      trip: ticketTrip,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ScannerStore>.value(
+        value: store,
+        child: MaterialApp(home: ScanResultScreen(scanOut: scanOut)),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('WRONG TRIP'), findsOneWidget);
+    expect(find.text('TICKET BELONGS TO'), findsOneWidget);
+    expect(find.text('YOU SELECTED'), findsOneWidget);
+    expect(find.text('M1 · Morning'), findsOneWidget);
+    expect(find.text('A1 · Afternoon'), findsOneWidget);
+    expect(find.text('Amina A. Hassan'), findsOneWidget);
+    expect(find.text('Confirm Boarding'), findsNothing);
+    expect(find.text('Scan Next Ticket'), findsOneWidget);
   });
 }

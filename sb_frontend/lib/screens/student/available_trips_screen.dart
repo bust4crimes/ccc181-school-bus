@@ -84,10 +84,13 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
     final selected = store.selectedDate ?? _dateOnly(store.now);
     final isWeekend = _isWeekend(selected);
     final visible = store.visibleTrips;
-    final morningTrips =
-        visible.where((t) => t.shift == 'morning').toList(growable: false);
-    final afternoonTrips =
-        visible.where((t) => t.shift == 'afternoon').toList(growable: false);
+    final tripsForRoute = visible.where(_matchesRoute).toList(growable: false);
+    final morningTrips = tripsForRoute
+        .where((t) => t.shift == 'morning')
+        .toList(growable: false);
+    final afternoonTrips = tripsForRoute
+        .where((t) => t.shift == 'afternoon')
+        .toList(growable: false);
 
     return Scaffold(
       appBar: AppBar(
@@ -157,10 +160,12 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
             _buildDateSelector(store, selected),
             const SizedBox(height: 12),
             _buildShiftFilter(store),
+            const SizedBox(height: 12),
+            _buildRouteFilter(),
             const SizedBox(height: 16),
             if (isWeekend)
               _buildWeekendNotice(store)
-            else if (visible.isEmpty && !store.isLoading)
+            else if (tripsForRoute.isEmpty && !store.isLoading)
               Center(
                 child: Padding(
                   padding: const EdgeInsets.all(40),
@@ -266,6 +271,56 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14),
       ),
       child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+    );
+  }
+
+  /// Compact route filter row alongside the shift filter chips. `null` means
+  /// all routes; the campus-direction chips narrow the list to trips leaving
+  /// from that campus.
+  static const List<String> _routeFilterOptions = [
+    'All Routes',
+    'Sanga-Sanga → Tubig Mampallam',
+    'Tubig Mampallam → Sanga-Sanga',
+  ];
+
+  String? _selectedRoute;
+
+  bool _matchesRoute(Trip trip) {
+    if (_selectedRoute == null || _selectedRoute == _routeFilterOptions[0]) {
+      return true;
+    }
+    if (_selectedRoute == _routeFilterOptions[1]) {
+      return trip.from.contains('Sanga-Sanga');
+    }
+    return trip.from.contains('Tubig Mampallam');
+  }
+
+  Widget _buildRouteFilter() {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ChoiceChip(
+          key: const Key('route-filter-all'),
+          label: const Text('All Routes'),
+          selected: _selectedRoute == null,
+          onSelected: (_) => setState(() => _selectedRoute = null),
+        ),
+        ChoiceChip(
+          key: const Key('route-filter-sanga-sanga'),
+          label: const Text('Sanga-Sanga → Tubig Mampallam'),
+          selected: _selectedRoute == _routeFilterOptions[1],
+          onSelected: (_) =>
+              setState(() => _selectedRoute = _routeFilterOptions[1]),
+        ),
+        ChoiceChip(
+          key: const Key('route-filter-tubig-mampallam'),
+          label: const Text('Tubig Mampallam → Sanga-Sanga'),
+          selected: _selectedRoute == _routeFilterOptions[2],
+          onSelected: (_) =>
+              setState(() => _selectedRoute = _routeFilterOptions[2]),
+        ),
+      ],
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
+import 'available_trips_screen.dart';
 import '../../widgets/route_card.dart';
 import '../../widgets/login_gate.dart';
 import '../../theme/app_theme.dart';
@@ -65,28 +66,31 @@ class StudentHomeScreen extends StatelessWidget {
                   child: const Text('Book a Trip'),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onNavigateToBooking,
-                  child: const Text('My Booking'),
-                ),
-              ),
               const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton(
-                  onPressed: onNavigateToTicket,
-                  child: const Text('My E-Ticket'),
+                  key: const Key('browse-trips-button'),
+                  onPressed: () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const AvailableTripsScreen(),
+                      ),
+                    );
+                  },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                  child: const Text('Browse Trip Schedules'),
                 ),
               ),
             ],
           ),
-
-          const SizedBox(height: 30),
+          const SizedBox(height: 24),
           const Text(
             'Two campuses. Fixed routes.',
             style: TextStyle(
@@ -246,23 +250,26 @@ class _StudentAccountCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Row(
               children: [
-                TextButton.icon(
-                  onPressed: () async {
-                    await _switchStudent(context);
-                  },
-                  icon: const Icon(Icons.swap_horiz),
-                  label: const Text('Switch Student Account'),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await _switchStudent(context);
+                    },
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Switch Student Account'),
+                  ),
                 ),
-                TextButton.icon(
-                  onPressed: () async {
-                    await _logOut(context);
-                  },
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Log Out'),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      await _logOut(context);
+                    },
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Log Out'),
+                  ),
                 ),
               ],
             ),

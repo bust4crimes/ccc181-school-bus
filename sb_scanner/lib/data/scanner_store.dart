@@ -16,11 +16,37 @@ class ScannerStore extends ChangeNotifier {
     : _apiClient = apiClient ?? ApiClient(),
       _now = now ?? DateTime.now;
 
+  /// Trips on today's calendar day.
+  final List<Trip> todayTrips = [];
+
+  /// Next available weekday's trips, shown when today has no service.
+  final List<Trip> upcomingTrips = [];
+
+  /// The selectable trips currently shown by the trip-selection screen.
+  /// Holds today's schedule when available, otherwise the next weekday's.
   final List<Trip> trips = [];
+
+  /// Calendar date of [upcomingTrips] when [isShowingUpcoming] is true.
+  DateTime? upcomingDate;
+
+  /// Whether [trips] contains the next available weekday instead of today.
+  bool isShowingUpcoming = false;
+
   Trip? staffTrip;
   bool isLoading = false;
   String? errorMessage;
   bool offlineError = false;
+
+  /// True once [loadTrips] has run at least once. The startup splash performs
+  /// the initial load, so the trip-selection screen must not fetch again when
+  /// it first mounts.
+  bool hasLoadedOnce = false;
+
+  /// Whether today has any scheduled trips.
+  bool get hasTripsToday => todayTrips.isNotEmpty;
+
+  /// Whether a trip is available to select (today or the next weekday).
+  bool get hasSelectableTrips => trips.isNotEmpty;
 
   /// Whether the current local day is a Saturday or Sunday. The campus bus
   /// does not run on weekends, so no trips can be scheduled for those days.
@@ -29,21 +55,43 @@ class ScannerStore extends ChangeNotifier {
     return now.weekday >= DateTime.saturday;
   }
 
+  /// Loads today's trips. When today has no scheduled trips (weekends or
+  /// non-operating days), the next available weekday's schedule is loaded so
+  /// staff can still select a trip and have ticket/trip matching enforced.
   Future<void> loadTrips() async {
     final today = _now();
+    todayTrips.clear();
+    upcomingTrips.clear();
+    trips.clear();
+    upcomingDate = null;
+    isShowingUpcoming = false;
     _setLoading(true);
     clearError(notify: false);
-    if (today.weekday >= DateTime.saturday) {
-      // No bus service on weekends: nothing can be selected today.
-      trips.clear();
-      _setLoading(false);
-      return;
-    }
+
     try {
-      final fetched = await _apiClient.getTrips(date: _formatDate(today));
-      trips
-        ..clear()
-        ..addAll(fetched.where((t) => _isSameLocalDay(t.departure, today)));
+      // Weekends have no service; skip the pointless request for today.
+      if (today.weekday < DateTime.saturday) {
+        final fetched = await _apiClient.getTrips(date: _formatDate(today));
+        todayTrips.addAll(
+          fetched.where((t) => _isSameLocalDay(t.departure, today)),
+        );
+      }
+
+      if (todayTrips.isNotEmpty) {
+        trips.addAll(todayTrips);
+      } else {
+        // Show the next operational weekday as selectable "upcoming" trips.
+        final nextDay = _nextWeekday(today);
+        final fetched = await _apiClient.getTrips(date: _formatDate(nextDay));
+        upcomingTrips.addAll(
+          fetched.where((t) => _isSameLocalDay(t.departure, nextDay)),
+        );
+        if (upcomingTrips.isNotEmpty) {
+          upcomingDate = nextDay;
+          isShowingUpcoming = true;
+          trips.addAll(upcomingTrips);
+        }
+      }
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
         _handleError(e, 'Failed to load trips');
@@ -53,6 +101,7 @@ class ScannerStore extends ChangeNotifier {
     } catch (e) {
       _handleError(e, 'Failed to load trips');
     } finally {
+      hasLoadedOnce = true;
       _setLoading(false);
     }
   }
@@ -62,12 +111,27 @@ class ScannerStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Scans an e-ticket reference.
+  ///
+  /// When trips are available a staff trip must be selected so the backend can
+  /// match the ticket's trip. Only days with no selectable trips fall back to
+  /// general verification (no `staff_trip_id` sent).
   Future<ScanOut> scanReference(String reference) async {
     final trip = staffTrip;
     if (trip != null && trip.hasEnded) {
       return ScanOut(
         result: ScanResult.expired,
-        message: 'This trip has already ended. Scanning is no longer available.',
+        message:
+            'This trip has already ended. Scanning is no longer available.',
+      );
+    }
+    // Enforce the older behavior: once trips are available, a staff trip must
+    // be selected so ticket/trip matching can run. Only days with no trips at
+    // all (e.g. an empty weekend schedule) fall back to general verification.
+    if (trip == null && trips.isNotEmpty) {
+      return ScanOut(
+        result: ScanResult.notFound,
+        message: 'Select the bus trip you are staffing before scanning.',
       );
     }
     _setLoading(true);
@@ -99,6 +163,15 @@ class ScannerStore extends ChangeNotifier {
     if (staffTrip?.hasEnded == true) {
       return 'This trip has already ended; boarding is no longer available.';
     }
+    if (staffTrip == null && trips.isNotEmpty) {
+      return 'Select the bus trip you are staffing before confirming boarding.';
+    }
+    // Defensive client-side check: the backend enforces this too, but this
+    // keeps the UI from ever confirming a ticket for a different trip.
+    final selected = staffTrip;
+    if (selected != null && booking.trip.id != selected.id) {
+      return 'This ticket belongs to a different bus trip (${booking.trip.id}).';
+    }
     _setLoading(true);
     clearError(notify: false);
     try {
@@ -125,6 +198,19 @@ class ScannerStore extends ChangeNotifier {
   static String _formatDate(DateTime d) {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
     return '${d.year}-${twoDigits(d.month)}-${twoDigits(d.day)}';
+  }
+
+  /// The next Monday-Friday date after [day] (today is never returned).
+  static DateTime _nextWeekday(DateTime day) {
+    var next = DateTime(
+      day.year,
+      day.month,
+      day.day,
+    ).add(const Duration(days: 1));
+    while (next.weekday >= DateTime.saturday) {
+      next = next.add(const Duration(days: 1));
+    }
+    return next;
   }
 
   /// True when [departure] falls on the same local calendar day as [day].

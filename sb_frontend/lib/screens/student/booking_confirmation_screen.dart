@@ -113,87 +113,51 @@ class BookingConfirmationScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 30),
-            ElevatedButton(
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  barrierDismissible: false,
-                  builder: (BuildContext ctx) {
-                    return AlertDialog(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 24),
+            const Text(
+              'Your e-ticket is ready and saved under My E-Ticket.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.muted,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => StudentMainScaffold(
+                        initialTab: 2,
+                        initialETicketReference: booking?.reference,
                       ),
-                      contentPadding: const EdgeInsets.all(24),
-                      content: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.ok.withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.check_circle_rounded,
-                              color: AppColors.ok,
-                              size: 48,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'E-Ticket Generated',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.text,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Your e-ticket is generated and ready for boarding.${booking != null ? '\nReference: ${booking.reference}' : ''}',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 14,
-                              height: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          ElevatedButton(
-                            onPressed: () {
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      const StudentMainScaffold(initialTab: 2),
-                                ),
-                                (route) => false,
-                              );
-                            },
-                            child: const Text('View E-Ticket'),
-                          ),
-                          const SizedBox(height: 10),
-                          OutlinedButton(
-                            onPressed: () {
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      const StudentMainScaffold(initialTab: 0),
-                                ),
-                                (route) => false,
-                              );
-                            },
-                            child: const Text('Done'),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                );
-              },
-              child: const Text('Generate E-Ticket'),
+                    ),
+                    (route) => false,
+                  );
+                },
+                child: const Text('View E-Ticket'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                onPressed: () {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const StudentMainScaffold(initialTab: 0),
+                    ),
+                    (route) => false,
+                  );
+                },
+                child: const Text('Done'),
+              ),
             ),
           ],
         ),

@@ -313,3 +313,141 @@ def test_confirm_boarding_allowed_during_in_progress_trip(client, db_session):
     body = resp.json()
     assert body["ok"] is True
     assert body["booking"]["status"] == "used"
+
+
+# ---------------------------------------------------------------------------
+# Scanning without a staff trip (general verification)
+# ---------------------------------------------------------------------------
+
+
+def test_scan_without_staff_trip_returns_valid(client, db_session):
+    """Omitting staff_trip_id must not 422/404; it skips wrong-trip matching."""
+    trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE,
+        trip_id=FUTURE_TRIP_ID,
+    )
+    _add_booking(db_session, trip)
+
+    resp = client.post(
+        "/staff/scan",
+        params={
+            "reference": "SB-TEST 0001",
+            "now": (FUTURE_DEPARTURE + timedelta(minutes=10)).isoformat(),
+        },
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["result"] == "valid"
+    assert body["trip"]["id"] == trip.id
+
+
+def test_scan_with_blank_staff_trip_returns_valid(client, db_session):
+    """A blank staff_trip_id behaves like an absent one."""
+    trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE,
+        trip_id=FUTURE_TRIP_ID,
+    )
+    _add_booking(db_session, trip)
+
+    resp = client.post(
+        "/staff/scan",
+        params={
+            "reference": "SB-TEST 0001",
+            "staff_trip_id": "",
+            "now": (FUTURE_DEPARTURE + timedelta(minutes=10)).isoformat(),
+        },
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["result"] == "valid"
+
+
+def test_confirm_boarding_without_staff_trip_succeeds(client, db_session):
+    trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE,
+        trip_id=FUTURE_TRIP_ID,
+    )
+    booking = _add_booking(db_session, trip)
+
+    resp = client.post(
+        "/staff/confirm-boarding",
+        params={
+            "reference": booking.reference,
+            "now": (FUTURE_DEPARTURE + timedelta(minutes=10)).isoformat(),
+        },
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["ok"] is True
+    assert body["booking"]["status"] == "used"
+
+
+# ---------------------------------------------------------------------------
+# Wrong-trip matching
+# ---------------------------------------------------------------------------
+
+
+def test_scan_wrong_trip_returns_wrong_trip(client, db_session):
+    ticket_trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE,
+        trip_id=FUTURE_TRIP_ID,
+    )
+    other_trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE + timedelta(minutes=45),
+        trip_id="20300102-M2-0845",
+    )
+    _add_booking(db_session, ticket_trip)
+
+    resp = client.post(
+        "/staff/scan",
+        params={
+            "reference": "SB-TEST 0001",
+            "staff_trip_id": other_trip.id,
+            "now": (FUTURE_DEPARTURE + timedelta(minutes=10)).isoformat(),
+        },
+    )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["result"] == "wrongTrip"
+    assert "different" in body["message"].lower()
+    # The response must identify the trip the ticket belongs to; the client
+    # already tracks the staff member's selected trip for the comparison.
+    assert body["trip"]["id"] == ticket_trip.id
+    assert body["booking"]["tripId"] == ticket_trip.id
+
+
+def test_confirm_boarding_wrong_trip_rejected(client, db_session):
+    ticket_trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE,
+        trip_id=FUTURE_TRIP_ID,
+    )
+    other_trip = _add_trip(
+        db_session,
+        departure=FUTURE_DEPARTURE + timedelta(minutes=45),
+        trip_id="20300102-M2-0845",
+    )
+    booking = _add_booking(db_session, ticket_trip)
+
+    resp = client.post(
+        "/staff/confirm-boarding",
+        params={
+            "reference": booking.reference,
+            "staff_trip_id": other_trip.id,
+            "now": (FUTURE_DEPARTURE + timedelta(minutes=10)).isoformat(),
+        },
+    )
+
+    assert resp.status_code == 409, resp.text
+    assert "different" in resp.json()["detail"].lower()
+
+    db_session.refresh(booking)
+    assert booking.status == BookingStatus.confirmed

@@ -47,6 +47,7 @@ class TripCard extends StatelessWidget {
         children: [
           TripHeader(
             trip: trip,
+            emphasizeDeparture: true,
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(

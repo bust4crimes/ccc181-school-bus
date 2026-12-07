@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../data/booking_store.dart';
 import '../screens/student/student_login_screen.dart';
+import '../theme/app_theme.dart';
 
 enum StudentLoginGateResult { loggedIn, browse, cancelled }
 
@@ -39,21 +40,27 @@ Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
         'Please log in first to book a trip. Use your First Name, Last Name, '
         'and ID Number.',
       ),
+      actionsAlignment: MainAxisAlignment.center,
       actions: [
+        TextButton(
+          onPressed: () =>
+              Navigator.pop(dialogContext, StudentLoginChoice.cancel),
+          child: const Text('Not Now'),
+        ),
         if (allowBrowse)
           TextButton(
             onPressed: () =>
                 Navigator.pop(dialogContext, StudentLoginChoice.browse),
             child: const Text('Browse Trips'),
           ),
-        TextButton(
-          onPressed: () =>
-              Navigator.pop(dialogContext, StudentLoginChoice.cancel),
-          child: const Text('Not Now'),
-        ),
-        TextButton(
+        FilledButton(
+          key: const Key('login-first-dialog-log-in'),
           onPressed: () =>
               Navigator.pop(dialogContext, StudentLoginChoice.login),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+          ),
           child: const Text('Log In'),
         ),
       ],
@@ -95,13 +102,19 @@ Future<bool> ensureStudentLoggedIn(
     builder: (dialogContext) => AlertDialog(
       title: Text(title),
       content: Text(message),
+      actionsAlignment: MainAxisAlignment.center,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('Not Now'),
         ),
-        TextButton(
+        FilledButton(
+          key: const Key('login-prompt-dialog-log-in'),
           onPressed: () => Navigator.pop(dialogContext, true),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+          ),
           child: const Text('Log In'),
         ),
       ],

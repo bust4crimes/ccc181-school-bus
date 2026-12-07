@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../data/scanner_store.dart';
+import '../models/trip.dart';
 import '../theme/app_theme.dart';
 import '../widgets/offline_notice_card.dart';
 import 'scan_result_screen.dart';
 import 'select_trip_screen.dart';
 
 /// Passwordless scanner home. Opens straight into the QR scanner — no login,
-/// no PIN. The staff member picks the trip they are staffing (via the trip
-/// chip / change button), then scans student e-tickets.
+/// no PIN. The staff member picks the trip they are staffing before scanning,
+/// so each e-ticket can be matched against that trip. Days with no trips at
+/// all fall back to general verification.
 class ScannerHomeScreen extends StatefulWidget {
   const ScannerHomeScreen({super.key});
 
@@ -18,9 +20,20 @@ class ScannerHomeScreen extends StatefulWidget {
 }
 
 class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
+  /// Brief pause before the camera is restarted after a result screen closes,
+  /// giving the staff member time to move the previous QR code out of frame.
+  static const Duration _scanResumeDelay = Duration(milliseconds: 900);
+
+  /// The same QR code is ignored for this long after a result screen closes.
+  /// mobile_scanner resets its "no duplicates" state on stop/start, so without
+  /// this the still-visible code would immediately trigger a second scan.
+  static const Duration _duplicateScanWindow = Duration(seconds: 4);
+
   late final MobileScannerController _scannerController;
   bool _isProcessingScan = false;
   bool _isLeaving = false;
+  String? _lastScannedReference;
+  DateTime? _lastScannedAt;
   final TextEditingController _manualRefController = TextEditingController();
 
   @override
@@ -71,69 +84,94 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
   }
 
   Future<void> _handleBarcode(BarcodeCapture capture) async {
-    if (_isProcessingScan) return;
-    final barcodes = capture.barcodes;
-    for (final barcode in barcodes) {
-      final rawValue = barcode.rawValue?.trim();
-      if (rawValue != null && rawValue.isNotEmpty) {
-        _isProcessingScan = true;
-        try {
-          await _stopCamera();
-          if (!mounted) return;
-          await _runScan(rawValue);
-        } finally {
-          _isProcessingScan = false;
-        }
+    if (_isProcessingScan || _isLeaving) return;
+
+    String? rawValue;
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue?.trim();
+      if (value != null && value.isNotEmpty) {
+        rawValue = value;
         break;
+      }
+    }
+    if (rawValue == null) return;
+
+    // Ignore the same code while it is still in view after a result screen
+    // closes. This is what prevents one camera frame from firing two scans.
+    final lastScannedAt = _lastScannedAt;
+    if (rawValue == _lastScannedReference &&
+        lastScannedAt != null &&
+        DateTime.now().difference(lastScannedAt) < _duplicateScanWindow) {
+      return;
+    }
+
+    await _beginScan(rawValue);
+  }
+
+  /// Locks the scanner, stops the camera, runs the scan, and only re-arms
+  /// detection after the result screen has been dismissed. Shared by QR
+  /// detection and manual reference entry so both paths behave the same.
+  Future<void> _beginScan(String reference) async {
+    if (_isProcessingScan || _isLeaving) return;
+
+    _isProcessingScan = true;
+    _lastScannedReference = reference;
+    try {
+      await _stopCamera();
+      if (!mounted) return;
+      await _runScan(reference);
+    } finally {
+      if (mounted && !_isLeaving) {
+        await Future<void>.delayed(_scanResumeDelay);
+      }
+      if (mounted && !_isLeaving) {
+        _lastScannedAt = DateTime.now();
+        // Re-arm detection before starting the camera so a different ticket
+        // presented immediately after Scan Next Ticket is not missed.
+        _isProcessingScan = false;
+        try {
+          await _scannerController.start();
+        } catch (_) {}
+      } else {
+        _isProcessingScan = false;
       }
     }
   }
 
   Future<void> _runScan(String reference) async {
     final store = Provider.of<ScannerStore>(context, listen: false);
-    if (store.staffTrip == null) {
+    final staffTrip = store.staffTrip;
+    // Restore the older behavior: when trips are available the staff member
+    // must select the trip they are staffing so ticket/trip matching can run.
+    // General verification is only allowed when no trips exist at all.
+    if (staffTrip == null && store.trips.isNotEmpty) {
       _promptPickTrip();
       return;
     }
-    if (store.staffTrip!.hasEnded) {
+    if (staffTrip != null && staffTrip.hasEnded) {
       _showTripEndedMessage();
       return;
     }
-    try {
-      while (mounted) {
-        final result = await store.scanReference(reference);
-        if (!mounted) return;
+    while (mounted) {
+      final result = await store.scanReference(reference);
+      if (!mounted) return;
 
-        if (store.offlineError) {
-          final shouldRetry = await _showOfflineDialog();
-          if (shouldRetry == true) {
-            continue;
-          }
-          return;
+      if (store.offlineError) {
+        final shouldRetry = await _showOfflineDialog();
+        if (shouldRetry == true) {
+          continue;
         }
-
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ScanResultScreen(scanOut: result),
-          ),
-        );
         return;
       }
-    } finally {
-      if (mounted && !_isLeaving) {
-        try {
-          await _scannerController.start();
-        } catch (_) {}
-      }
-    }
-  }
 
-  void _promptPickTrip() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Select the bus trip you are staffing first.')),
-    );
-    _leaveScanner();
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ScanResultScreen(scanOut: result),
+        ),
+      );
+      return;
+    }
   }
 
   void _showTripEndedMessage() {
@@ -146,6 +184,17 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
         backgroundColor: AppColors.bad,
       ),
     );
+  }
+
+  void _promptPickTrip() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Select the bus trip you are staffing first.'),
+        backgroundColor: AppColors.bad,
+      ),
+    );
+    _leaveScanner();
   }
 
   Future<bool?> _showOfflineDialog() {
@@ -201,7 +250,11 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
           children: [
             const Text(
               'Enter Reference Manually',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.text),
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppColors.text,
+              ),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -222,7 +275,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                 final ref = value.trim();
                 if (ref.isEmpty) return;
                 Navigator.pop(ctx);
-                _runScan(ref);
+                _beginScan(ref);
               },
             ),
             const SizedBox(height: 16),
@@ -233,7 +286,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                   final ref = _manualRefController.text.trim();
                   if (ref.isEmpty) return;
                   Navigator.pop(ctx);
-                  _runScan(ref);
+                  _beginScan(ref);
                 },
                 child: const Text('Verify Reference'),
               ),
@@ -266,8 +319,10 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
             builder: (context, state, child) {
               final isOn = state.torchState == TorchState.on;
               return IconButton(
-                icon: Icon(isOn ? Icons.flash_on : Icons.flash_off,
-                    color: AppColors.primary),
+                icon: Icon(
+                  isOn ? Icons.flash_on : Icons.flash_off,
+                  color: AppColors.primary,
+                ),
                 onPressed: () => _scannerController.toggleTorch(),
               );
             },
@@ -286,71 +341,26 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
         child: Column(
           children: [
             if (trip != null)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Staffing Trip:',
-                              style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                          Text(trip.id,
-                              softWrap: true,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  color: AppColors.primary)),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${trip.hasEnded ? 'Trip Ended' : trip.hasStarted ? 'In Progress' : 'Scheduled'} · ${trip.scheduleLine}',
-                            softWrap: true,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: trip.hasEnded
-                                  ? AppColors.bad
-                                  : AppColors.muted,
-                              fontSize: 12,
-                              fontWeight: trip.hasEnded
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text('${trip.booked}/${trip.capacityInstance} booked',
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              )
+              _buildUnifiedTripCard(store, trip)
             else
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.badTint,
+                  color: AppColors.primary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.bad),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.35),
+                  ),
                 ),
-                child: Row(
+                child: const Row(
                   children: [
-                    const Icon(Icons.info_outline, color: AppColors.bad),
-                    const SizedBox(width: 12),
-                    const Expanded(
+                    Icon(Icons.info_outline, color: AppColors.primary),
+                    SizedBox(width: 12),
+                    Expanded(
                       child: Text(
-                        'No trip selected. Choose the bus trip you are staffing to start scanning.',
-                        style: TextStyle(color: AppColors.bad, fontSize: 13),
+                        'No trip selected — general mode. '
+                        'Tickets are verified without trip matching.',
+                        style: TextStyle(color: AppColors.text, fontSize: 13),
                       ),
                     ),
                   ],
@@ -384,7 +394,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                   ),
                 ),
               ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
@@ -407,14 +417,19 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(Icons.camera_alt_outlined,
-                                      size: 64, color: Colors.white54),
+                                  const Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 64,
+                                    color: Colors.white54,
+                                  ),
                                   const SizedBox(height: 12),
                                   Text(
                                     'Camera unavailable\n(${error.errorCode.name})',
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
-                                        color: Colors.white70, fontSize: 14),
+                                      color: Colors.white70,
+                                      fontSize: 14,
+                                    ),
                                   ),
                                   const SizedBox(height: 16),
                                   ElevatedButton(
@@ -428,17 +443,62 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                         },
                       ),
                       Positioned(
-                        bottom: 20,
+                        top: 12,
+                        left: 12,
+                        child: _ViewfinderCorner(
+                          border: const Border(
+                            top: BorderSide(color: Colors.white, width: 3),
+                            left: BorderSide(color: Colors.white, width: 3),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: _ViewfinderCorner(
+                          border: const Border(
+                            top: BorderSide(color: Colors.white, width: 3),
+                            right: BorderSide(color: Colors.white, width: 3),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 12,
+                        left: 12,
+                        child: _ViewfinderCorner(
+                          border: const Border(
+                            bottom: BorderSide(color: Colors.white, width: 3),
+                            left: BorderSide(color: Colors.white, width: 3),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 12,
+                        right: 12,
+                        child: _ViewfinderCorner(
+                          border: const Border(
+                            bottom: BorderSide(color: Colors.white, width: 3),
+                            right: BorderSide(color: Colors.white, width: 3),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 44,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.black54,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Text(
                             'Align QR code within frame',
-                            style: TextStyle(color: Colors.white70, fontSize: 13),
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       ),
@@ -447,7 +507,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
@@ -466,6 +526,146 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Merged card: Staffing Trip summary + weekend/upcoming notice in one compact card.
+  Widget _buildUnifiedTripCard(ScannerStore store, Trip trip) {
+    final statusText = trip.hasEnded
+        ? 'Trip Ended'
+        : trip.hasStarted
+            ? 'In Progress'
+            : 'Scheduled';
+    final statusColor = trip.hasEnded
+        ? AppColors.bad
+        : trip.hasStarted
+            ? AppColors.primary
+            : AppColors.muted;
+    final isUpcoming = store.isShowingUpcoming;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'Staffing Trip:',
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (isUpcoming) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          store.upcomingDate == null
+                              ? 'Next available trip'
+                              : 'Upcoming: ${Trip.formatDateLabel(store.upcomingDate!)}',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  trip.id,
+                  softWrap: true,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$statusText · ${trip.scheduleLine}',
+                  softWrap: true,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 12,
+                    fontWeight: trip.hasEnded ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.ok.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.ok.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: const Text(
+                    'Trip matching enforced',
+                    style: TextStyle(
+                      color: AppColors.ok,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '${trip.booked}/${trip.capacityInstance} booked',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Crisp viewfinder corner bracket painted inside the camera preview frame.
+class _ViewfinderCorner extends StatelessWidget {
+  const _ViewfinderCorner({required this.border});
+
+  final Border border;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(border: border),
     );
   }
 }

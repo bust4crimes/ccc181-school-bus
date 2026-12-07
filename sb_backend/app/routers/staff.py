@@ -16,6 +16,9 @@ router = APIRouter(prefix="/staff", tags=["staff"])
 @router.post("/scan", response_model=ScanOut)
 def scan(reference: str, staff_trip_id: str | None = None, db: Session = Depends(get_db), now: datetime = None):
     now = now or datetime.now()
+    # Treat a missing/blank trip id as "no staff trip": validate the ticket
+    # without wrong-trip matching so scanning works on days with no trips.
+    staff_trip_id = staff_trip_id.strip() if staff_trip_id else None
 
     booking = db.query(Booking).filter(Booking.reference == reference).first()
     if not booking:
@@ -53,7 +56,7 @@ def scan(reference: str, staff_trip_id: str | None = None, db: Session = Depends
             trip=build_trip_out(trip, now),
         )
 
-    if staff_trip_id is not None and trip.id != staff_trip_id:
+    if staff_trip_id and trip.id != staff_trip_id:
         return ScanOut(
             result=ScanResult.wrong_trip,
             message="Ticket is for a different scheduled bus trip.",
@@ -72,6 +75,8 @@ def scan(reference: str, staff_trip_id: str | None = None, db: Session = Depends
 @router.post("/confirm-boarding", response_model=ConfirmBoardingOut)
 def confirm_boarding(reference: str, staff_trip_id: str | None = None, db: Session = Depends(get_db), now: datetime = None):
     now = now or datetime.now()
+    # Same as /scan: an absent/blank trip id means general verification.
+    staff_trip_id = staff_trip_id.strip() if staff_trip_id else None
 
     booking = (
         db.query(Booking)
@@ -91,7 +96,7 @@ def confirm_boarding(reference: str, staff_trip_id: str | None = None, db: Sessi
     if not trip:
         raise HTTPException(status_code=404, detail="Trip not found")
 
-    if staff_trip_id is not None and trip.id != staff_trip_id:
+    if staff_trip_id and trip.id != staff_trip_id:
         raise HTTPException(status_code=409, detail="Ticket is for a different scheduled bus trip.")
 
     # Block boarding once the full end datetime (start + 30 minutes) has

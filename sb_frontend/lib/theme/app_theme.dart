@@ -10,6 +10,7 @@ class AppColors {
   static const ok = Color(0xFF1E8E5A);
   static const bad = Color(0xFFD6336C);
   static const badTint = Color(0xFFFDE3EC);
+  static const maroonTint = Color(0xFFFCE8F1);
 }
 
 ThemeData buildTheme() => ThemeData(

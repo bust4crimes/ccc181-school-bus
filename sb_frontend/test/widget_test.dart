@@ -13,6 +13,7 @@ import 'package:sb_frontend/screens/student/available_trips_screen.dart';
 import 'package:sb_frontend/screens/student/passenger_info_screen.dart';
 import 'package:sb_frontend/screens/student_main_scaffold.dart';
 import 'package:sb_frontend/services/api_client.dart';
+import 'package:sb_frontend/widgets/bus_loading_screen.dart';
 import 'package:sb_frontend/widgets/trip_card.dart';
 
 const String _sg = 'MSU-TCTO Sanga-Sanga';
@@ -280,6 +281,25 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
+  testWidgets('BusLoadingScreen animates without overflowing a small phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: BusLoadingScreen()));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('School Bus'), findsOneWidget);
+    expect(find.text('Your campus. Your ride.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Replacing the screen must dispose the AnimationController cleanly.
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('SchoolBusApp starts on the main page when logged out', (
     WidgetTester tester,
   ) async {
@@ -288,6 +308,12 @@ void main() {
     addTearDown(store.dispose);
 
     await tester.pumpWidget(_wrapSchoolBusApp(store));
+    await tester.pump();
+
+    // The launch splash covers the session restore.
+    expect(find.byType(BusLoadingScreen), findsOneWidget);
+    expect(find.text('Student Log In'), findsNothing);
+
     await tester.pumpAndSettle();
 
     expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
@@ -314,9 +340,9 @@ void main() {
     addTearDown(store.dispose);
 
     await tester.pumpWidget(_wrapSchoolBusApp(store));
-    // The first frame is the main page, never the login form.
+    // The first frame is the splash, never the login form.
     expect(find.text('Student Log In'), findsNothing);
-    expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
+    expect(find.byType(BusLoadingScreen), findsOneWidget);
     await tester.pumpAndSettle();
 
     expect(find.text('School Bus'), findsWidgets);
@@ -335,7 +361,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Student Log In'), findsNothing);
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'My Booking'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('My Booking'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Log in first'), findsOneWidget);
@@ -344,7 +375,12 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.widgetWithText(TextButton, 'Log In'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(ElevatedButton, 'Log In'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Student Log In'), findsOneWidget);
 
@@ -394,7 +430,12 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.widgetWithText(TextButton, 'Log In'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(ElevatedButton, 'Log In'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -427,7 +468,12 @@ void main() {
       await tester.pumpWidget(_wrapSchoolBusApp(store));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'My E-Ticket'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('E-Ticket'),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, 'Not Now'));
       await tester.pumpAndSettle();
@@ -453,10 +499,15 @@ void main() {
     expect(find.text('Staff Scanner Access'), findsNothing);
     expect(find.text('BUS STAFF'), findsNothing);
     expect(find.text('How it works'), findsOneWidget);
-    // Only the primary action row should expose "My E-Ticket"; the duplicate
-    // button that used to sit below the steps card must stay removed.
-    expect(find.text('My E-Ticket'), findsOneWidget);
-    expect(find.widgetWithText(OutlinedButton, 'My E-Ticket'), findsOneWidget);
+    // The redundant My Booking / My E-Ticket actions live in the bottom
+    // navigation now; the home action row only exposes the primary action and
+    // the compact browse entry.
+    expect(find.text('My E-Ticket'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'My E-Ticket'), findsNothing);
+    expect(
+      find.widgetWithText(OutlinedButton, 'Browse Trip Schedules'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('primary My E-Ticket action opens the E-Ticket tab', (
@@ -470,7 +521,12 @@ void main() {
     await tester.pumpWidget(_wrapApp(store));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'My E-Ticket'));
+    await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('E-Ticket'),
+        ),
+      );
     await tester.pumpAndSettle();
 
     // The E-Ticket tab is now showing its empty state.
@@ -515,9 +571,20 @@ void main() {
       find.textContaining('Please log in first to book a trip'),
       findsOneWidget,
     );
-    expect(find.widgetWithText(TextButton, 'Log In'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(ElevatedButton, 'Log In'),
+      ),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.widgetWithText(TextButton, 'Log In'));
+    await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(ElevatedButton, 'Log In'),
+        ),
+      );
     await tester.pumpAndSettle();
 
     expect(find.byType(TextFormField), findsNWidgets(3));
@@ -564,6 +631,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Available Trips'), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.widgetWithText(ElevatedButton, 'Book Trip').first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ElevatedButton, 'Book Trip').first);
       await tester.pumpAndSettle();
       expect(find.text('Passenger Information'), findsOneWidget);

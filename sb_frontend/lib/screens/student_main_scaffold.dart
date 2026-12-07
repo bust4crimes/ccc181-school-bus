@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../data/booking_store.dart';
 import '../theme/app_theme.dart';
+import '../widgets/login_gate.dart';
 import 'student/home_screen.dart';
 import 'student/my_booking_screen.dart';
 import 'student/my_eticket_screen.dart';
@@ -7,7 +10,14 @@ import 'student/my_eticket_screen.dart';
 class StudentMainScaffold extends StatefulWidget {
   final int initialTab;
 
-  const StudentMainScaffold({super.key, this.initialTab = 0});
+  /// Optional booking reference to focus when opening the E-Ticket tab.
+  final String? initialETicketReference;
+
+  const StudentMainScaffold({
+    super.key,
+    this.initialTab = 0,
+    this.initialETicketReference,
+  });
 
   static void jumpToTab(BuildContext context, int index) {
     final state = context.findAncestorStateOfType<_StudentMainScaffoldState>();
@@ -33,17 +43,47 @@ class _StudentMainScaffoldState extends State<StudentMainScaffold> {
     });
   }
 
+  /// Home is always browsable. My Booking and My E-Ticket are student-specific,
+  /// so an unauthenticated tap prompts for login and then continues to the
+  /// requested destination.
+  Future<void> _selectTab(int index) async {
+    if (index == _currentIndex) return;
+    if (index == 0) {
+      setState(() => _currentIndex = 0);
+      return;
+    }
+
+    final store = Provider.of<BookingStore>(context, listen: false);
+    if (!store.sessionRestored) {
+      await store.restoreSession();
+      if (!mounted) return;
+    }
+
+    if (!store.isLoggedIn) {
+      final message = index == 1
+          ? 'Please log in first to view your booking.'
+          : 'Please log in first to view your e-ticket.';
+      final loggedIn = await ensureStudentLoggedIn(
+        context,
+        message: message,
+      );
+      if (!loggedIn || !mounted) return;
+    }
+
+    setState(() => _currentIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final screens = [
       StudentHomeScreen(
-        onNavigateToBooking: () => setState(() => _currentIndex = 1),
-        onNavigateToTicket: () => setState(() => _currentIndex = 2),
+        onNavigateToBooking: () => _selectTab(1),
+        onNavigateToTicket: () => _selectTab(2),
       ),
-      MyBookingScreen(
-        onNavigateToTicket: () => setState(() => _currentIndex = 2),
+      const MyBookingScreen(),
+      MyETicketScreen(
+        initialBookingReference: widget.initialETicketReference,
       ),
-      const MyETicketScreen(),
     ];
 
     return Scaffold(
@@ -78,7 +118,7 @@ class _StudentMainScaffoldState extends State<StudentMainScaffold> {
       body: screens[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
+        onTap: _selectTab,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.muted,
         items: const [

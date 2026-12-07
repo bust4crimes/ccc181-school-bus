@@ -50,6 +50,8 @@ class BookingStore extends ChangeNotifier {
 
   final List<Trip> trips = [];
   Booking? current;
+  /// All bookings for the current student, ordered newest first (matches backend).
+  final List<Booking> allBookings = [];
   bool isLoading = false;
   String? errorMessage;
   bool offlineError = false;
@@ -636,22 +638,19 @@ class BookingStore extends ChangeNotifier {
       // A response that arrives after the student switched accounts must not
       // overwrite the new student's state.
       if (_studentId != normalized) return;
-      final now = DateTime.now();
-      // Active = confirmed booking on the soonest upcoming trip.
-      Booking? best;
-      for (final item in matches) {
-        final booking = Booking.fromBookingOut(item.booking, item.trip);
-        if (booking.status != BookingStatus.confirmed) continue;
-        if (booking.trip.departure.isBefore(now)) continue;
-        if (best == null ||
-            booking.trip.departure.isBefore(best.trip.departure)) {
-          best = booking;
-        }
-      }
-      current = best;
+
+      // Populate allBookings with ALL returned bookings (backend returns newest first)
+      allBookings
+        ..clear()
+        ..addAll(
+          matches.map((item) => Booking.fromBookingOut(item.booking, item.trip)),
+        );
+
+      // Determine 'current' = confirmed booking on the soonest upcoming trip (for backward compat)
+      current = _pickBestUpcomingConfirmed();
       // Keep the student ID (part of the session) and only update/clear the
       // booking reference.
-      await _saveBookingIdentity(best?.reference, normalized);
+      await _saveBookingIdentity(current?.reference, normalized);
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
         _handleError(e, 'Failed to look up booking');
@@ -665,8 +664,43 @@ class BookingStore extends ChangeNotifier {
     }
   }
 
-  Future<String?> cancel() async {
-    final booking = current;
+  /// Public method to refresh all bookings for the current student.
+  Future<void> refreshAllBookings() async {
+    final id = _studentId;
+    if (id != null && id.isNotEmpty) {
+      await refreshCurrentBookingByStudentId(id);
+    }
+  }
+
+  /// The soonest upcoming confirmed booking, or null when none is active.
+  Booking? _pickBestUpcomingConfirmed() {
+    final now = DateTime.now();
+    Booking? best;
+    for (final booking in allBookings) {
+      if (booking.status != BookingStatus.confirmed) continue;
+      if (booking.trip.departure.isBefore(now)) continue;
+      if (best == null ||
+          booking.trip.departure.isBefore(best.trip.departure)) {
+        best = booking;
+      }
+    }
+    return best;
+  }
+
+  /// Cancel a specific booking by [reference], or the active `current` booking
+  /// when no reference is given.
+  Future<String?> cancel([String? reference]) async {
+    Booking? booking;
+    if (reference != null) {
+      for (final b in allBookings) {
+        if (b.reference == reference) {
+          booking = b;
+          break;
+        }
+      }
+    } else {
+      booking = current;
+    }
     if (booking == null || booking.status != BookingStatus.confirmed) {
       return 'Nothing to cancel.';
     }
@@ -677,15 +711,22 @@ class BookingStore extends ChangeNotifier {
       return 'Cancellation is no longer available; trip has started.';
     }
 
+    final cancelledReference = booking.reference;
     _setLoading(true);
     clearError(notify: false);
     try {
-      final response = await _apiClient.cancelBooking(booking.reference);
-      current = Booking.fromBookingOut(response.booking, response.trip);
-      await loadTrips();
-      if (current?.status == BookingStatus.cancelled) {
-        await _clearBookingReference();
+      final response = await _apiClient.cancelBooking(cancelledReference);
+      final updated = Booking.fromBookingOut(response.booking, response.trip);
+      final index = allBookings.indexWhere(
+        (b) => b.reference == cancelledReference,
+      );
+      if (index >= 0) {
+        allBookings[index] = updated;
       }
+      // Re-pick the active booking from the refreshed list.
+      current = _pickBestUpcomingConfirmed();
+      await _saveBookingIdentity(current?.reference, _studentId);
+      await loadTrips();
       return null;
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
