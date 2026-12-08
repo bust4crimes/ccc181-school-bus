@@ -12,6 +12,7 @@ const String _prefsStudentIdKey = 'current_student_id';
 const String _prefsStudentNameKey = 'current_student_name';
 const String _prefsStudentFirstNameKey = 'current_student_first_name';
 const String _prefsStudentLastNameKey = 'current_student_last_name';
+const String _prefsDismissedHistoryKey = 'dismissed_booking_history';
 
 /// Shift filter applied client-side to the loaded trip list.
 enum TripShiftFilter { all, morning, afternoon }
@@ -52,9 +53,32 @@ class BookingStore extends ChangeNotifier {
   Booking? current;
   /// All bookings for the current student, ordered newest first (matches backend).
   final List<Booking> allBookings = [];
+
+  /// Booking references the student has hidden from Booking History.
+  final Set<String> _dismissedHistoryRefs = <String>{};
+
+  /// True once the persisted history dismissals have been read.
+  bool _historyRestored = false;
+
+  /// Shared in-flight history restore so concurrent screens never race.
+  Future<void>? _historyRestoreFuture;
+
   bool isLoading = false;
   String? errorMessage;
   bool offlineError = false;
+
+  /// Confirmed bookings whose trip has not ended. These are the only bookings
+  /// shown on the main My Booking screen.
+  List<Booking> get activeBookings => allBookings
+      .where((b) => b.status == BookingStatus.confirmed && !b.trip.hasEnded)
+      .toList(growable: false);
+
+  /// Ended bookings that are still visible in Booking History. Dismissed
+  /// trips are excluded; cancelled bookings are not part of history.
+  List<Booking> get historyBookings => allBookings
+      .where((b) => b.trip.hasEnded && b.status != BookingStatus.cancelled)
+      .where((b) => !_dismissedHistoryRefs.contains(b.reference))
+      .toList(growable: false);
 
   /// True once the persisted student session has been read.
   bool sessionRestored = false;
@@ -631,6 +655,9 @@ class BookingStore extends ChangeNotifier {
     final normalized = normalizeStudentId(studentId);
     if (normalized.isEmpty) return;
 
+    // Dismissed history is local-only; load it before the list is rendered.
+    await ensureHistoryLoaded();
+
     _setLoading(true);
     clearError(notify: false);
     try {
@@ -670,6 +697,60 @@ class BookingStore extends ChangeNotifier {
     if (id != null && id.isNotEmpty) {
       await refreshCurrentBookingByStudentId(id);
     }
+  }
+
+  /// Reads the locally dismissed Booking History references once. Safe to call
+  /// from any screen; repeated calls reuse the same in-flight restore.
+  Future<void> ensureHistoryLoaded() {
+    if (_historyRestored) return Future<void>.value();
+    return _historyRestoreFuture ??= _loadDismissedHistory();
+  }
+
+  Future<void> _loadDismissedHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved =
+          prefs.getStringList(_prefsDismissedHistoryKey) ?? const <String>[];
+      _dismissedHistoryRefs
+        ..clear()
+        ..addAll(saved);
+    } finally {
+      _historyRestored = true;
+      notifyListeners();
+    }
+  }
+
+  /// Hides a single ended booking from Booking History. The backend record is
+  /// left untouched; only local visibility changes.
+  Future<void> dismissHistoryBooking(String reference) async {
+    if (reference.isEmpty) return;
+    await ensureHistoryLoaded();
+    if (!_dismissedHistoryRefs.add(reference)) return;
+    await _persistDismissedHistory();
+    notifyListeners();
+  }
+
+  /// Hides every currently ended booking from Booking History at once.
+  Future<void> clearEndedHistory() async {
+    await ensureHistoryLoaded();
+    var changed = false;
+    for (final booking in allBookings) {
+      if (!booking.trip.hasEnded || booking.status == BookingStatus.cancelled) {
+        continue;
+      }
+      if (_dismissedHistoryRefs.add(booking.reference)) {
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    await _persistDismissedHistory();
+    notifyListeners();
+  }
+
+  Future<void> _persistDismissedHistory() async {
+    final prefs = await SharedPreferences.getInstance();
+    final refs = _dismissedHistoryRefs.toList()..sort();
+    await prefs.setStringList(_prefsDismissedHistoryKey, refs);
   }
 
   /// The soonest upcoming confirmed booking, or null when none is active.

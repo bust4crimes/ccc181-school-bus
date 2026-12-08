@@ -4,6 +4,7 @@ import '../../data/booking_store.dart';
 import 'available_trips_screen.dart';
 import '../../widgets/route_card.dart';
 import '../../widgets/login_gate.dart';
+import '../../widgets/bus_loading_overlay.dart';
 import '../../theme/app_theme.dart';
 import 'booking_flow.dart';
 
@@ -170,6 +171,8 @@ class _StudentAccountCard extends StatelessWidget {
   }
 
   Future<void> _switchStudent(BuildContext context) async {
+    await showBusLoadingTransition(context);
+    if (!context.mounted) return;
     await openStudentLogin(
       context,
       initialFirstName: store.studentFirstName,
@@ -180,7 +183,7 @@ class _StudentAccountCard extends StatelessWidget {
   }
 
   Future<void> _logOut(BuildContext context) async {
-    await store.signOut();
+    await runWithBusLoading<void>(context, action: store.signOut);
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,

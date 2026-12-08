@@ -27,62 +27,83 @@ class TripHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: emphasizeDeparture
-                  ? Text(
-                      trip.scheduleLine, // e.g. 'Tue, Dec 1, 2026 · 8:00 AM – 8:30 AM'
-                      softWrap: true,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 22,
-                        height: 1.2,
-                      ),
-                    )
-                  : Text(
-                      trip.scheduleTitle, // e.g. 'M1 · Morning'
-                      softWrap: true,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
+        if (emphasizeDeparture) ...[
+          // Meta row: schedule badge on the left, status chip on the right.
+          // Keeping these on their own row gives the date/time headline the
+          // full card width below, so it can never be squeezed into "..." next
+          // to two badges. Only the short badge label may ellipsize, and only
+          // on extremely narrow surfaces.
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.bg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    trip.scheduleTitle, // e.g. 'A1 · Afternoon'
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
                     ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              trailing!,
-            ],
-            if (emphasizeDeparture && trailing != null) ...[
-              const SizedBox(width: 8),
-              // Schedule pill badge (M1 · Morning)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  trip.scheduleTitle, // e.g. 'M1 · Morning'
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
                   ),
                 ),
               ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
             ],
-          ],
-        ),
-        if (!emphasizeDeparture) ...[
+          ),
+          const SizedBox(height: 10),
+          // Full-width headline: date + departure window. Wraps naturally
+          // (usually the date on line one and the time window on line two) and
+          // is intentionally NOT clamped or ellipsized, so the time is always
+          // visible.
+          Text(
+            trip.scheduleLine, // e.g. 'Tue, Dec 1, 2026 · 8:00 AM – 8:30 AM'
+            softWrap: true,
+            style: const TextStyle(
+              color: AppColors.text,
+              fontWeight: FontWeight.bold,
+              fontSize: 22,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ] else ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  trip.scheduleTitle, // e.g. 'M1 · Morning'
+                  softWrap: true,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                trailing!,
+              ],
+            ],
+          ),
           const SizedBox(height: 4),
           Text(
             trip.scheduleLine,
@@ -93,8 +114,6 @@ class TripHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-        ] else ...[
-          const SizedBox(height: 8),
         ],
         Row(
           children: [

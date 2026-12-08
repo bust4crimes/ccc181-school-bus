@@ -55,11 +55,9 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
   @override
   Widget build(BuildContext context) {
     final store = Provider.of<BookingStore>(context);
-    // Only confirmed bookings are shown in My Booking; cancelled and used
-    // bookings are hidden.
-    final bookings = store.allBookings
-        .where((b) => b.status == BookingStatus.confirmed)
-        .toList();
+    // Only active bookings are shown here; ended trips move to Booking
+    // History. Cancelled and used bookings stay hidden.
+    final bookings = store.activeBookings;
 
     if (bookings.isEmpty) {
       return Center(

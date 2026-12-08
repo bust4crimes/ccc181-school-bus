@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -912,6 +913,25 @@ void main() {
     },
   );
 
+  testWidgets(
+    'TripCard schedule headline is never ellipsized at phone width',
+    (WidgetTester tester) async {
+      await pumpTripCard(tester, trip());
+
+      // `find.text` matches the Text data even when it is visually clipped, so
+      // check the rendered paragraph directly: an ellipsized/clamped headline
+      // reports didExceedMaxLines == true.
+      final headline = tester.renderObject<RenderParagraph>(
+        find.text('Tue, Dec 1, 2026 · 8:00 AM – 8:30 AM'),
+      );
+      expect(headline.didExceedMaxLines, isFalse);
+
+      // Both meta badges remain visible alongside the full date/time.
+      expect(find.text('M1 · Morning'), findsOneWidget);
+      expect(find.text('AVAILABLE'), findsOneWidget);
+    },
+  );
+
   testWidgets('TripCard parses schedule fields from the backend JSON', (
     WidgetTester tester,
   ) async {
@@ -951,6 +971,26 @@ void main() {
     expect(derived.shift, 'morning');
     expect(derived.spotsLeft, 30);
     expect(derived.scheduleTitle, 'M2 · Morning');
+  });
+
+  test('Trip falls back to date + time when departure is missing', () {
+    final parsed = Trip.fromJson(const {
+      'id': '20261208-A1-1330',
+      'fromLocation': _sg,
+      'toLocation': _ils,
+      'date': '2026-12-08',
+      'time': '13:30',
+      'booked': 0,
+      'capacity': 30,
+      'label': 'A1',
+      'shift': 'afternoon',
+    });
+
+    // No `departure` field: build the start from `date` + `time` instead of
+    // silently defaulting to "now", so the date/time card keeps its schedule.
+    expect(parsed.departure, DateTime(2026, 12, 8, 13, 30));
+    expect(parsed.dateLabel, 'Tue, Dec 8, 2026');
+    expect(parsed.windowLabel, '1:30 PM – 2:00 PM');
   });
 
   test('BookingStore.normalizeStudentId trims, collapses and uppercases', () {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/bus_loading_overlay.dart';
 
 /// Passwordless student login: First Name + Last Name + ID Number.
 ///
@@ -68,6 +69,7 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_submitting) return;
     if (_formKey.currentState?.validate() != true) {
       return;
     }
@@ -75,13 +77,14 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
       _submitting = true;
       _error = null;
     });
-    final error = await Provider.of<BookingStore>(
+    final store = Provider.of<BookingStore>(context, listen: false);
+    final error = await runWithBusLoading<String?>(
       context,
-      listen: false,
-    ).signIn(
-      _firstNameController.text,
-      _lastNameController.text,
-      _idController.text,
+      action: () => store.signIn(
+        _firstNameController.text,
+        _lastNameController.text,
+        _idController.text,
+      ),
     );
     if (!mounted) {
       return;

@@ -51,13 +51,7 @@ class Trip {
     final parsedFrom = (json['from'] ?? json['from_location'] ?? json['fromLocation'] ?? '') as String;
     final parsedTo = (json['to'] ?? json['to_location'] ?? json['toLocation'] ?? '') as String;
 
-    DateTime parsedDeparture;
-    final depVal = json['departure'];
-    if (depVal is String && depVal.isNotEmpty) {
-      parsedDeparture = DateTime.tryParse(depVal) ?? DateTime.now();
-    } else {
-      parsedDeparture = DateTime.now();
-    }
+    final parsedDeparture = _parseDeparture(json);
 
     final parsedBooked = (json['booked'] ?? 0) as int;
     final parsedCapacity = (json['capacity'] ?? 30) as int;
@@ -133,6 +127,62 @@ class Trip {
     final suffix = t.hour < 12 ? 'AM' : 'PM';
     final minute = t.minute.toString().padLeft(2, '0');
     return '$hour12:$minute $suffix';
+  }
+
+  /// Resolve the trip's local start [DateTime] from the backend payload.
+  ///
+  /// The canonical field is `departure` (ISO-8601). When it is missing or not
+  /// parseable, fall back to the schedule's `date` (yyyy-MM-dd) and `time`
+  /// (HH:mm or h:mm AM/PM), which the backend also sends. Only if none of those
+  /// are usable does this return "now", so a real schedule is never silently
+  /// replaced by the current clock time (which would hide the date/time).
+  static DateTime _parseDeparture(Map<String, dynamic> json) {
+    final rawDeparture = json['departure'];
+    if (rawDeparture is String && rawDeparture.isNotEmpty) {
+      final parsed = DateTime.tryParse(rawDeparture);
+      if (parsed != null) return parsed;
+    }
+
+    final rawDate = json['date'];
+    DateTime? date;
+    if (rawDate is String && rawDate.isNotEmpty) {
+      date = DateTime.tryParse(rawDate);
+    }
+    if (date != null) {
+      final rawTime = json['time'];
+      if (rawTime is String && rawTime.isNotEmpty) {
+        final parsedTime = _parseTimeOfDay(rawTime);
+        if (parsedTime != null) {
+          return DateTime(
+            date.year,
+            date.month,
+            date.day,
+            parsedTime.$1,
+            parsedTime.$2,
+          );
+        }
+      }
+      return DateTime(date.year, date.month, date.day);
+    }
+
+    return DateTime.now();
+  }
+
+  /// Parse 'HH:mm' (24-hour) or 'h:mm AM/PM' into a `(hour, minute)` record.
+  static (int, int)? _parseTimeOfDay(String raw) {
+    final match = RegExp(
+      r'^(\d{1,2}):(\d{2})(?:\s*([AaPp][Mm]))?$',
+    ).firstMatch(raw.trim());
+    if (match == null) return null;
+
+    var hour = int.tryParse(match.group(1)!);
+    final minute = int.tryParse(match.group(2)!);
+    if (hour == null || minute == null) return null;
+
+    final suffix = match.group(3)?.toUpperCase();
+    if (suffix == 'PM' && hour < 12) hour += 12;
+    if (suffix == 'AM' && hour == 12) hour = 0;
+    return (hour, minute);
   }
 
   /// Label from the API, or derived from the id ('20261201-M1-0800' -> 'M1').

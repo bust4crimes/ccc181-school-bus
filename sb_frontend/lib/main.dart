@@ -32,7 +32,8 @@ class SchoolBusApp extends StatelessWidget {
           if (store.sessionRestored) return Future<void>.value();
           return store.restoreSession();
         },
-        splash: const BusLoadingScreen(),
+        // Keep the original first-launch copy; in-app loaders use "Loading...".
+        splash: const BusLoadingScreen(message: 'Preparing your trips…'),
         child: const StudentMainScaffold(),
       ),
     );

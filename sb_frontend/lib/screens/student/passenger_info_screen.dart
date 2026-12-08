@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/offline_notice_card.dart';
 import '../../widgets/trip_header.dart';
 import '../../widgets/login_gate.dart';
+import '../../widgets/bus_loading_overlay.dart';
 import 'booking_confirmation_screen.dart';
 
 class PassengerInfoScreen extends StatefulWidget {
@@ -179,6 +180,8 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () async {
+                  await showBusLoadingTransition(context);
+                  if (!context.mounted) return;
                   final updated = await openStudentLogin(
                     context,
                     initialFirstName: store.studentFirstName,

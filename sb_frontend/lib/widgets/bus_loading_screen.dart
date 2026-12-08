@@ -4,17 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Full-screen startup splash with a hand-drawn bus driving along a road.
+/// Full-screen bus animation with a hand-drawn bus driving along a road.
 ///
-/// The scene is rendered entirely with a [CustomPainter], so it needs no image
-/// or animation assets. The layout scales down on small phones and stays
-/// centred on wide web/tablet viewports.
+/// Used as the startup splash (with "Preparing your trips…") and reused for
+/// in-app actions through [runWithBusLoading], where the default message is
+/// "Loading...". The scene is rendered entirely with a [CustomPainter], so it
+/// needs no image or animation assets. The layout scales down on small phones
+/// and stays centred on wide web/tablet viewports.
 class BusLoadingScreen extends StatefulWidget {
   const BusLoadingScreen({
     super.key,
     this.title = 'School Bus',
     this.subtitle = 'Your campus. Your ride.',
-    this.message = 'Preparing your trips…',
+    this.message = 'Loading...',
     this.badge,
   });
 
