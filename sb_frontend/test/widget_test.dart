@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sb_frontend/data/booking_store.dart';
 import 'package:sb_frontend/main.dart';
+import 'package:sb_frontend/models/booking.dart';
 import 'package:sb_frontend/models/trip.dart';
 import 'package:sb_frontend/screens/student/available_trips_screen.dart';
 import 'package:sb_frontend/screens/student/passenger_info_screen.dart';
@@ -727,6 +728,103 @@ void main() {
       expect(store.selectedDate, isNull);
       expect(backend.dateQueries.last, '');
       expect(store.visibleTrips.length, 2);
+    },
+  );
+
+  test(
+    'history includes cancelled and used/boarded bookings even before their trip ends',
+    () async {
+      final store = _storeWithMock(_MockBackend());
+      addTearDown(store.dispose);
+      await store.ensureHistoryLoaded();
+
+      Trip makeTrip(String id, {required bool ended}) => Trip(
+        id: id,
+        from: _sg,
+        to: _ils,
+        departure: ended ? DateTime(2026, 1, 2, 8) : DateTime(2030, 1, 2, 8),
+        booked: 0,
+        spotsLeft: 30,
+        isFull: false,
+        hasStarted: ended,
+        hasEnded: ended,
+      );
+
+      Booking makeBooking(
+        String ref,
+        BookingStatus status, {
+        required bool ended,
+      }) => Booking(
+        reference: ref,
+        studentName: 'Budi B. Santoso',
+        studentId: '24-68943',
+        trip: makeTrip('trip-$ref', ended: ended),
+        status: status,
+      );
+
+      final active = makeBooking(
+        'SB-ACTIVE',
+        BookingStatus.confirmed,
+        ended: false,
+      );
+      final endedConfirmed = makeBooking(
+        'SB-ENDED',
+        BookingStatus.confirmed,
+        ended: true,
+      );
+      final cancelled = makeBooking(
+        'SB-CANCELLED',
+        BookingStatus.cancelled,
+        ended: false,
+      );
+      final used = makeBooking('SB-USED', BookingStatus.used, ended: false);
+      final boarded = makeBooking(
+        'SB-BOARDED',
+        BookingStatus.boarded,
+        ended: false,
+      );
+
+      store.allBookings.addAll([
+        active,
+        endedConfirmed,
+        cancelled,
+        used,
+        boarded,
+      ]);
+
+      // Only the confirmed, not-yet-ended booking is active.
+      expect(store.activeBookings.map((b) => b.reference), ['SB-ACTIVE']);
+
+      // Cancelled, used, boarded and ended bookings all live in history,
+      // including the cancelled one whose trip has not ended yet.
+      expect(store.historyBookings.map((b) => b.reference), [
+        'SB-ENDED',
+        'SB-CANCELLED',
+        'SB-USED',
+        'SB-BOARDED',
+      ]);
+      expect(store.activeBookings.contains(cancelled), isFalse);
+      expect(store.activeBookings.contains(used), isFalse);
+
+      // Active and history never overlap and together cover every booking.
+      final activeRefs =
+          store.activeBookings.map((b) => b.reference).toSet();
+      final historyRefs =
+          store.historyBookings.map((b) => b.reference).toSet();
+      expect(activeRefs.intersection(historyRefs), isEmpty);
+      expect(
+        activeRefs.union(historyRefs),
+        store.allBookings.map((b) => b.reference).toSet(),
+      );
+
+      // Hiding a history entry only affects local history visibility.
+      await store.dismissHistoryBooking('SB-CANCELLED');
+      expect(store.historyBookings.map((b) => b.reference), [
+        'SB-ENDED',
+        'SB-USED',
+        'SB-BOARDED',
+      ]);
+      expect(store.activeBookings.map((b) => b.reference), ['SB-ACTIVE']);
     },
   );
 

@@ -54,7 +54,7 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
   Widget build(BuildContext context) {
     final store = Provider.of<BookingStore>(context);
     // Only active bookings are shown here; ended trips move to Booking
-    // History. Cancelled and used bookings stay hidden.
+    // History. Cancelled and used/boarded bookings are excluded.
     final bookings = store.activeBookings;
 
     if (bookings.isEmpty) {
@@ -151,116 +151,25 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
           final hasStarted = booking.trip.hasStarted;
           final hasEnded = booking.trip.hasEnded;
 
+          // Determine if E-Ticket can be viewed (only confirmed, non-ended trips)
+          final canViewETicket = isConfirmed && !hasEnded && !hasStarted;
+
+          // Determine if Cancel button should appear (only confirmed, not started, not ended)
+          final canCancel = isConfirmed && !hasStarted && !hasEnded;
+
           return _BookingCard(
             booking: booking,
             isConfirmed: isConfirmed,
             hasStarted: hasStarted,
             hasEnded: hasEnded,
-            onViewETicket: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => Scaffold(
-                    appBar: AppBar(
-                      title: const Text('E-Ticket'),
-                      backgroundColor: ClayColors.surface,
-                    ),
-                    body: SafeArea(
-                      child: MyETicketScreen(
-                        initialBookingReference: booking.reference,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
-            onCancel: isConfirmed && !hasStarted && !hasEnded
-                ? () => _showCancelDialog(context, store, booking.reference)
-                : null,
+            canViewETicket: canViewETicket,
+            canCancel: canCancel,
           );
         },
       ),
     );
   }
 
-  Future<void> _showCancelDialog(
-    BuildContext context,
-    BookingStore store,
-    String reference,
-  ) async {
-    await showClayBottomSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Are you sure you want to cancel this booking?',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: ClayColors.text,
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Your spot will be released immediately.',
-              style: TextStyle(color: ClayColors.muted),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ClayButton(
-                onPressed: store.isLoading
-                    ? null
-                    : () async {
-                        final error = await store.cancel(reference);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (context.mounted) {
-                          if (error != null) {
-                            ScaffoldMessenger.of(
-                              context,
-                            ).showSnackBar(SnackBar(content: Text(error)));
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Booking cancelled. Your spot has been released.',
-                                ),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                variant: ClayButtonVariant.danger,
-                height: 54,
-                child: store.isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Cancel Booking'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Keep Booking'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _BookingCard extends StatelessWidget {
@@ -268,16 +177,16 @@ class _BookingCard extends StatelessWidget {
   final bool isConfirmed;
   final bool hasStarted;
   final bool hasEnded;
-  final VoidCallback onViewETicket;
-  final VoidCallback? onCancel;
+  final bool canViewETicket;
+  final bool canCancel;
 
   const _BookingCard({
     required this.booking,
     required this.isConfirmed,
     required this.hasStarted,
     required this.hasEnded,
-    required this.onViewETicket,
-    this.onCancel,
+    required this.canViewETicket,
+    required this.canCancel,
   });
 
   @override
@@ -326,16 +235,93 @@ class _BookingCard extends StatelessWidget {
             spacing: 12,
             runSpacing: 8,
             children: [
-              if (isConfirmed && !hasStarted && !hasEnded)
+              if (canViewETicket)
                 ClayButton(
-                  onPressed: onViewETicket,
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => Scaffold(
+                          appBar: AppBar(
+                            title: const Text('E-Ticket'),
+                            backgroundColor: ClayColors.surface,
+                          ),
+                          body: SafeArea(
+                            child: MyETicketScreen(
+                              initialBookingReference: booking.reference,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                   variant: ClayButtonVariant.outline,
                   height: 44,
                   child: const Text('View E-Ticket'),
                 ),
-              if (onCancel != null)
+              if (canCancel)
                 ClayButton(
-                  onPressed: onCancel,
+                  onPressed: () {
+                    showClayBottomSheet<void>(
+                      context: context,
+                      builder: (ctx) => Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'Are you sure you want to cancel this booking?',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: ClayColors.text,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Your spot will be released immediately.',
+                              style: TextStyle(color: ClayColors.muted),
+                            ),
+                            const SizedBox(height: 24),
+                            SizedBox(
+                              width: double.infinity,
+                              child: ClayButton(
+                                onPressed: () async {
+                                  final store = context.read<BookingStore>();
+                                  final error = await store.cancel(
+                                    booking.reference,
+                                  );
+                                  if (!ctx.mounted) return;
+                                  Navigator.pop(ctx);
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        error ??
+                                            'Booking cancelled. Your spot has been released.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                variant: ClayButtonVariant.danger,
+                                height: 54,
+                                child: const Text('Cancel Booking'),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('Keep Booking'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                   variant: ClayButtonVariant.danger,
                   height: 44,
                   child: const Text('Cancel'),

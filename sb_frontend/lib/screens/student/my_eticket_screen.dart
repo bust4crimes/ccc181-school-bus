@@ -66,6 +66,7 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
   List<Booking> _getConfirmedBookings(BookingStore store) {
     // Ended trips can no longer be boarded, so keep them out of the
     // e-ticket carousel. They remain visible in My Booking history.
+    // Only confirmed bookings on trips that have not ended are shown as active e-tickets.
     return store.allBookings
         .where((b) => b.status == BookingStatus.confirmed && !b.trip.hasEnded)
         .toList();
@@ -253,8 +254,11 @@ class _ETicketPage extends StatelessWidget {
     final isConfirmed = booking.status == BookingStatus.confirmed;
     final isUsed = booking.status == BookingStatus.used;
     final isCancelled = booking.status == BookingStatus.cancelled;
+    final isBoarded = booking.status == BookingStatus.boarded;
+    final isScanned = booking.status == BookingStatus.scanned;
+    final isCompleted = booking.status == BookingStatus.completed;
     final hasStarted = booking.trip.hasStarted;
-    final hasEnded = booking.trip.hasEnded;
+    final hasEndedTrip = booking.trip.hasEnded;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -313,9 +317,7 @@ class _ETicketPage extends StatelessWidget {
                     child: Text(
                       booking.status.name.toUpperCase(),
                       style: TextStyle(
-                        color: isConfirmed
-                            ? ClayColors.primary
-                            : ClayColors.bad,
+                        color: isConfirmed ? ClayColors.primary : ClayColors.bad,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -345,17 +347,23 @@ class _ETicketPage extends StatelessWidget {
                           size: 158,
                         ),
                       ),
-                      if (!isConfirmed || hasEnded)
+                      if (!isConfirmed || hasEndedTrip)
                         Container(
                           color: Colors.white.withValues(alpha: 0.85),
                           child: Center(
                             child: Text(
-                              hasEnded
+                              hasEndedTrip
                                   ? 'TRIP ENDED'
                                   : isUsed
                                   ? 'USED'
                                   : isCancelled
                                   ? 'CANCELLED'
+                                  : isBoarded
+                                  ? 'BOARDED'
+                                  : isScanned
+                                  ? 'SCANNED'
+                                  : isCompleted
+                                  ? 'COMPLETED'
                                   : 'INVALID\n(${booking.status.name.toUpperCase()})',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
@@ -390,22 +398,28 @@ class _ETicketPage extends StatelessWidget {
                 ),
                 const Divider(height: 30),
                 Text(
-                  hasEnded
+                  hasEndedTrip
                       ? 'This trip has ended.'
                       : hasStarted
-                      ? 'This trip is in progress. Boarding is still open until the trip ends.'
-                      : isUsed
-                      ? 'This ticket has been used for boarding.'
-                      : isCancelled
-                      ? 'This ticket has been cancelled.'
-                      : 'Show this QR code to the bus staff when boarding. Students never scan their own ticket.',
+      ? 'This trip is in progress. Boarding is still open until the trip ends.'
+      : isUsed
+      ? 'This ticket has been used for boarding.'
+      : isCancelled
+      ? 'This ticket has been cancelled.'
+      : isBoarded
+      ? 'This ticket has been boarded.'
+      : isScanned
+      ? 'This ticket has been scanned.'
+      : isCompleted
+      ? 'This trip is completed.'
+      : 'Show this QR code to the bus staff when boarding. Students never scan their own ticket.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: hasEnded || isUsed || isCancelled
+                    color: hasEndedTrip || isUsed || isCancelled || isBoarded || isScanned || isCompleted
                         ? ClayColors.bad
                         : ClayColors.muted,
                     fontSize: 13,
-                    fontWeight: hasEnded || isUsed || isCancelled
+                    fontWeight: hasEndedTrip || isUsed || isCancelled || isBoarded || isScanned || isCompleted
                         ? FontWeight.bold
                         : FontWeight.normal,
                   ),

@@ -146,8 +146,37 @@ class _HistoryBookingCard extends StatelessWidget {
 
   const _HistoryBookingCard({required this.booking, required this.onDismiss});
 
+  /// Human-friendly label for every terminal booking status. Cancelled and
+  /// used/boarded tickets are shown alongside ended trips.
+  String _statusLabel() {
+    switch (booking.status) {
+      case BookingStatus.cancelled:
+        return 'Cancelled';
+      case BookingStatus.used:
+        return 'Used / Boarded';
+      case BookingStatus.boarded:
+        return 'Boarded';
+      case BookingStatus.scanned:
+        return 'Scanned';
+      case BookingStatus.completed:
+        return 'Completed';
+      case BookingStatus.ended:
+        return 'Ended';
+      case BookingStatus.confirmed:
+        return 'Ended';
+    }
+  }
+
+  /// Cancelled and used/boarded tickets get a stronger red pill so they stand
+  /// out from ordinary ended trips; everything else uses the muted pills.
+  bool get _isAlertStatus =>
+      booking.status == BookingStatus.cancelled ||
+      booking.status == BookingStatus.used;
+
   @override
   Widget build(BuildContext context) {
+    final statusLabel = _statusLabel();
+    final alert = _isAlertStatus;
     return ClayCard(
       margin: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -160,14 +189,14 @@ class _HistoryBookingCard extends StatelessWidget {
                   horizontal: 10,
                   vertical: 4,
                 ),
-                decoration: const BoxDecoration(
-                  color: ClayColors.maroonTint,
-                  borderRadius: BorderRadius.all(Radius.circular(999)),
+                decoration: BoxDecoration(
+                  color: alert ? ClayColors.badTint : ClayColors.maroonTint,
+                  borderRadius: BorderRadius.circular(ClayRadii.pill),
                 ),
-                child: const Text(
-                  'ENDED',
+                child: Text(
+                  statusLabel.toUpperCase(),
                   style: TextStyle(
-                    color: ClayColors.muted,
+                    color: alert ? ClayColors.bad : ClayColors.muted,
                     fontWeight: FontWeight.bold,
                     fontSize: 11,
                     letterSpacing: 0.5,
@@ -194,8 +223,8 @@ class _HistoryBookingCard extends StatelessWidget {
           _row('Passenger', booking.studentName),
           _row('Student ID', booking.studentId),
           const SizedBox(height: 16),
-          const Text(
-            'This trip has ended.',
+          Text(
+            _getTripStatusMessage(),
             style: TextStyle(color: ClayColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -233,6 +262,26 @@ class _HistoryBookingCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _getTripStatusMessage() {
+    final status = booking.status;
+    if (status == BookingStatus.cancelled) {
+      return 'This booking has been cancelled.';
+    }
+    if (status == BookingStatus.used) {
+      return 'This ticket has been used / boarded.';
+    }
+    if (status == BookingStatus.boarded) {
+      return 'This ticket has been boarded.';
+    }
+    if (status == BookingStatus.scanned) {
+      return 'This ticket has been scanned.';
+    }
+    if (status == BookingStatus.completed) {
+      return 'This trip is completed.';
+    }
+    return 'This trip has ended.';
   }
 
   Widget _row(String label, String value) {

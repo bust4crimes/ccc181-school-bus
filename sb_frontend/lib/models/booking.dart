@@ -1,6 +1,14 @@
 import 'trip.dart';
 
-enum BookingStatus { confirmed, cancelled, used }
+enum BookingStatus {
+  confirmed,
+  cancelled,
+  used,
+  boarded,
+  scanned,
+  completed,
+  ended,
+}
 
 class Booking {
   final String reference;
@@ -99,9 +107,19 @@ class BookingOut {
       case 'confirmed':
         return BookingStatus.confirmed;
       case 'cancelled':
+      case 'canceled':
         return BookingStatus.cancelled;
       case 'used':
         return BookingStatus.used;
+      case 'boarded':
+        return BookingStatus.boarded;
+      case 'scanned':
+        return BookingStatus.scanned;
+      case 'completed':
+        return BookingStatus.completed;
+      case 'ended':
+      case 'end':
+        return BookingStatus.ended;
       default:
         return BookingStatus.confirmed;
     }

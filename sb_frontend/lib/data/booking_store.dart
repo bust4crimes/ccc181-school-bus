@@ -67,16 +67,21 @@ class BookingStore extends ChangeNotifier {
   String? errorMessage;
   bool offlineError = false;
 
-  /// Confirmed bookings whose trip has not ended. These are the only bookings
-  /// shown on the main My Booking screen.
+  /// Confirmed bookings whose trip has not ended. Only bookings with status
+  /// [BookingStatus.confirmed] appear as active; cancelled, used, boarded,
+  /// scanned, completed, or ended bookings are excluded.
   List<Booking> get activeBookings => allBookings
       .where((b) => b.status == BookingStatus.confirmed && !b.trip.hasEnded)
       .toList(growable: false);
 
-  /// Ended bookings that are still visible in Booking History. Dismissed
-  /// trips are excluded; cancelled bookings are not part of history.
+  /// Every booking that is no longer active: cancelled, used, boarded, scanned,
+  /// completed, and ended trips - even when the trip's scheduled end time has
+  /// not been reached yet (e.g. a booking cancelled before departure). This is
+  /// the exact complement of [activeBookings], so a booking can never vanish
+  /// from both lists. Dismissed trips are excluded; newest first (the backend
+  /// returns records newest first and this preserves that order).
   List<Booking> get historyBookings => allBookings
-      .where((b) => b.trip.hasEnded && b.status != BookingStatus.cancelled)
+      .where((b) => !(b.status == BookingStatus.confirmed && !b.trip.hasEnded))
       .where((b) => !_dismissedHistoryRefs.contains(b.reference))
       .toList(growable: false);
 
@@ -720,7 +725,7 @@ class BookingStore extends ChangeNotifier {
     }
   }
 
-  /// Hides a single ended booking from Booking History. The backend record is
+  /// Hides a single history booking from Booking History. The backend record is
   /// left untouched; only local visibility changes.
   Future<void> dismissHistoryBooking(String reference) async {
     if (reference.isEmpty) return;
@@ -730,14 +735,13 @@ class BookingStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Hides every currently ended booking from Booking History at once.
+  /// Hides every booking currently shown in Booking History at once. This
+  /// includes ended trips plus cancelled/used/boarded records that have not
+  /// necessarily reached their scheduled end time.
   Future<void> clearEndedHistory() async {
     await ensureHistoryLoaded();
     var changed = false;
-    for (final booking in allBookings) {
-      if (!booking.trip.hasEnded || booking.status == BookingStatus.cancelled) {
-        continue;
-      }
+    for (final booking in historyBookings) {
       if (_dismissedHistoryRefs.add(booking.reference)) {
         changed = true;
       }
