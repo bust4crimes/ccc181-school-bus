@@ -195,12 +195,9 @@ class _ClayBeveledSurface extends StatelessWidget {
   const _ClayBeveledSurface({
     required this.borderRadius,
     required this.child,
-    this.padding = EdgeInsets.zero,
-    this.margin = EdgeInsets.zero,
     this.height,
     this.width,
     this.alignment,
-    this.color = Colors.transparent,
     this.gradient,
     this.boxShadow = ClayShadows.cardElevated,
     this.rimLightColor = ClayColors.cardRimLight,
@@ -208,17 +205,13 @@ class _ClayBeveledSurface extends StatelessWidget {
     this.rimLightWidth = 16,
     this.rimShadeWidth = 18,
     this.rimBlur = 6,
-    this.addBorder = false,
   });
 
   final double borderRadius;
   final Widget child;
-  final EdgeInsetsGeometry padding;
-  final EdgeInsetsGeometry? margin;
   final double? height;
   final double? width;
   final AlignmentGeometry? alignment;
-  final Color? color;
   final Gradient? gradient;
   final List<BoxShadow> boxShadow;
   final Color rimLightColor;
@@ -226,38 +219,29 @@ class _ClayBeveledSurface extends StatelessWidget {
   final double rimLightWidth;
   final double rimShadeWidth;
   final double rimBlur;
-  final bool addBorder;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: margin ?? EdgeInsets.zero,
-      child: CustomPaint(
-        painter: _ClayInnerCushionPainter(
-          borderRadius: borderRadius,
-          rimLightColor: rimLightColor,
-          rimShadeColor: rimShadeColor,
-          rimLightWidth: rimLightWidth,
-          rimShadeWidth: rimShadeWidth,
-          rimBlur: rimBlur,
+    return CustomPaint(
+      painter: _ClayInnerCushionPainter(
+        borderRadius: borderRadius,
+        rimLightColor: rimLightColor,
+        rimShadeColor: rimShadeColor,
+        rimLightWidth: rimLightWidth,
+        rimShadeWidth: rimShadeWidth,
+        rimBlur: rimBlur,
+      ),
+      child: Container(
+        height: height,
+        width: width,
+        alignment: alignment,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(borderRadius),
+          boxShadow: boxShadow,
         ),
-        child: Container(
-          height: height,
-          width: width,
-          alignment: alignment,
-          padding: padding,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: color ?? (addBorder ? ClayColors.cardFill : null),
-            gradient: gradient,
-            borderRadius: BorderRadius.circular(borderRadius),
-            boxShadow: boxShadow,
-            border: addBorder
-                ? Border.all(color: ClayColors.cardOutline, width: 1.2)
-                : null,
-          ),
-          child: child,
-        ),
+        child: child,
       ),
     );
   }
