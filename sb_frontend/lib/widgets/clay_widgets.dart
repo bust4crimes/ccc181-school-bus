@@ -212,8 +212,8 @@ class ClayCard extends StatelessWidget {
       gradient: ClayGradients.card,
       boxShadow: effectiveShadow,
       width: width,
-      child: child,
       addBorder: true,
+      child: child,
     );
   }
 }
@@ -255,8 +255,8 @@ class ClayContainer extends StatelessWidget {
       gradient: gradient,
       boxShadow: boxShadow,
       width: width,
-      child: child,
       addBorder: addBorder,
+      child: child,
     );
   }
 }
