@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/clay_theme.dart';
+import '../widgets/clay_widgets.dart';
 
 /// Full-screen startup splash with a hand-drawn bus driving along a road.
 ///
@@ -66,11 +67,7 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
     return Scaffold(
       body: DecoratedBox(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFF7FB), AppColors.bg],
-          ),
+          color: Color(0xFFFFFBFD),
         ),
         child: SafeArea(
           child: Center(
@@ -82,28 +79,23 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.badge != null) ...[
-                      _Badge(label: widget.badge!),
+                      ClayBadge(
+                        label: widget.badge!,
+                        color: ClayColors.primary,
+                        backgroundColor: ClayColors.primarySoft,
+                      ),
                       const SizedBox(height: 16),
                     ],
                     Text(
                       widget.title,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                      ),
+                      style: ClayText.heading,
                     ),
                     const SizedBox(height: 6),
                     Text(
                       widget.subtitle,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 15,
-                        height: 1.4,
-                      ),
+                      style: ClayText.subtitle,
                     ),
                     const SizedBox(height: 20),
                     Semantics(
@@ -141,7 +133,7 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
                             widget.message,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              color: AppColors.muted,
+                              color: ClayColors.muted,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -160,32 +152,224 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
   }
 }
 
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label});
+/// Rounded-square puffy clay tile for header icons and small badges.
+class ClayIconTile extends StatelessWidget {
+  const ClayIconTile({
+    super.key,
+    required this.child,
+    this.size = 36,
+    this.borderRadius = ClayRadii.tile,
+    this.color = ClayColors.primarySoft,
+  });
 
-  final String label;
+  final Widget child;
+  final double size;
+  final double borderRadius;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.primaryDark,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.6,
+    return _ClayBeveledSurface(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      borderRadius: borderRadius,
+      gradient: ClayGradients.cushion(color),
+      boxShadow: [ClayShadows.tile],
+      rimLightWidth: 10,
+      rimShadeWidth: 12,
+      rimBlur: 4,
+      rimLightColor: ClayColors.cardRimLight,
+      rimShadeColor: ClayColors.cardRimShade,
+      child: child,
+    );
+  }
+}
+
+/// Shared molded clay surface: cushion gradient fill, deep drop shadow + ambient,
+/// gentle top-left outer highlight, and a crisp four-layer inner cushion
+/// (wide top-left highlight, wide bottom-right shade, hairline top edge,
+/// hairline bottom edge). The center stays completely clean so text remains sharp.
+/// White/light surfaces get a crisp dark outline + single drop shadow (no white glow).
+class _ClayBeveledSurface extends StatelessWidget {
+  const _ClayBeveledSurface({
+    required this.borderRadius,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.margin = EdgeInsets.zero,
+    this.height,
+    this.width,
+    this.alignment,
+    this.color = Colors.transparent,
+    this.gradient,
+    this.boxShadow = ClayShadows.cardElevated,
+    this.rimLightColor = ClayColors.cardRimLight,
+    this.rimShadeColor = ClayColors.cardRimShade,
+    this.rimLightWidth = 16,
+    this.rimShadeWidth = 18,
+    this.rimBlur = 6,
+    this.addBorder = false,
+  });
+
+  final double borderRadius;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  final double? height;
+  final double? width;
+  final AlignmentGeometry? alignment;
+  final Color? color;
+  final Gradient? gradient;
+  final List<BoxShadow> boxShadow;
+  final Color rimLightColor;
+  final Color rimShadeColor;
+  final double rimLightWidth;
+  final double rimShadeWidth;
+  final double rimBlur;
+  final bool addBorder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: margin ?? EdgeInsets.zero,
+      child: CustomPaint(
+        painter: _ClayInnerCushionPainter(
+          borderRadius: borderRadius,
+          rimLightColor: rimLightColor,
+          rimShadeColor: rimShadeColor,
+          rimLightWidth: rimLightWidth,
+          rimShadeWidth: rimShadeWidth,
+          rimBlur: rimBlur,
+        ),
+        child: Container(
+          height: height,
+          width: width,
+          alignment: alignment,
+          padding: padding,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: color ?? (addBorder ? ClayColors.cardFill : null),
+            gradient: gradient,
+            borderRadius: BorderRadius.circular(borderRadius),
+            boxShadow: boxShadow,
+            border: addBorder
+                ? Border.all(color: ClayColors.cardOutline, width: 1.2)
+                : null,
+          ),
+          child: child,
         ),
       ),
     );
   }
 }
 
+/// Paints the molded inner cushion of a clay surface:
+/// 1) wide blurred plum shade stroke, bottom-right-weighted — the inner shadow
+/// 2) blurred white highlight stroke, top-left-weighted — the inner highlight
+/// 3) crisp 1.2px top-edge highlight (vertical white→transparent gradient)
+/// 4) crisp 1.2px bottom-edge shade (vertical plum→transparent)
+/// All layers are clipped to the rounded rect so the center stays clean and text
+/// never picks up any tint at the padding boundary.
+class _ClayInnerCushionPainter extends CustomPainter {
+  const _ClayInnerCushionPainter({
+    required this.borderRadius,
+    required this.rimLightColor,
+    required this.rimShadeColor,
+    required this.rimLightWidth,
+    required this.rimShadeWidth,
+    required this.rimBlur,
+  });
+
+  final double borderRadius;
+  final Color rimLightColor;
+  final Color rimShadeColor;
+  final double rimLightWidth;
+  final double rimShadeWidth;
+  final double rimBlur;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+
+    final shortestSide = size.shortestSide;
+    final radius = borderRadius > shortestSide / 2
+        ? shortestSide / 2
+        : borderRadius;
+    final rect = Offset.zero & size;
+    final rRect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+
+    canvas.save();
+    canvas.clipRRect(rRect);
+
+    // Sit the cushion just inside the rim so the rounded silhouette stays
+    // crisp while the feathered light and shade read as a soft 3D puff.
+    final rim = rRect.deflate(1.0);
+
+    // 1) Wide blurred inner shade (bottom-right)
+    final shadePaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [rimShadeColor.withValues(alpha: 0), rimShadeColor],
+        stops: const [0.28, 1.0],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = rimShadeWidth
+      ..isAntiAlias = true
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, rimBlur);
+    canvas.drawRRect(rim, shadePaint);
+
+    // 2) Wide blurred inner light (top-left)
+    final lightPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [rimLightColor, rimLightColor.withValues(alpha: 0)],
+        stops: const [0.0, 0.65],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = rimLightWidth
+      ..isAntiAlias = true
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, rimBlur * 0.85);
+    canvas.drawRRect(rim, lightPaint);
+
+    // 3) Crisp hairline top-edge highlight
+    final topEdgeRect = Rect.fromLTWH(0, 0, size.width, 1.2);
+    final topEdgePaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [ClayColors.edgeHighlight, ClayColors.edgeHighlight.withValues(alpha: 0)],
+      ).createShader(topEdgeRect)
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(topEdgeRect, topEdgePaint);
+
+    // 4) Crisp hairline bottom-edge shade
+    final bottomEdgeRect = Rect.fromLTWH(0, size.height - 1.2, size.width, 1.2);
+    final bottomEdgePaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [ClayColors.edgeShade.withValues(alpha: 0), ClayColors.edgeShade],
+      ).createShader(bottomEdgeRect)
+      ..style = PaintingStyle.fill;
+    canvas.drawRect(bottomEdgeRect, bottomEdgePaint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClayInnerCushionPainter oldDelegate) {
+    return oldDelegate.borderRadius != borderRadius ||
+        oldDelegate.rimLightColor != rimLightColor ||
+        oldDelegate.rimShadeColor != rimShadeColor ||
+        oldDelegate.rimLightWidth != rimLightWidth ||
+        oldDelegate.rimShadeWidth != rimShadeWidth ||
+        oldDelegate.rimBlur != rimBlur;
+  }
+}
+
+/// Animated dots for the bus loading screen.
 class _AnimatedDots extends StatelessWidget {
   const _AnimatedDots({required this.animation, required this.animate});
 
@@ -202,6 +386,7 @@ class _AnimatedDots extends StatelessWidget {
   }
 }
 
+/// Dots shown during bus loading animation.
 class _Dots extends StatelessWidget {
   const _Dots({required this.value});
 
@@ -222,7 +407,7 @@ class _Dots extends StatelessWidget {
           height: 6,
           margin: const EdgeInsets.symmetric(horizontal: 2),
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: opacity),
+            color: ClayColors.primary.withValues(alpha: opacity),
             shape: BoxShape.circle,
           ),
         );
@@ -231,10 +416,14 @@ class _Dots extends StatelessWidget {
   }
 }
 
+/// Paints the molded road and bus scene for the bus loading screen.
 class _BusRoadPainter extends CustomPainter {
   _BusRoadPainter({required this.progress});
 
   final double progress;
+
+  @override
+  bool shouldRepaint(_BusRoadPainter oldDelegate) => oldDelegate.progress != progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -248,12 +437,12 @@ class _BusRoadPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(w * 0.82, h * 0.17),
       h * 0.11,
-      Paint()..color = AppColors.primary.withValues(alpha: 0.10),
+      Paint()..color = ClayColors.primary.withValues(alpha: 0.10),
     );
     canvas.drawCircle(
       Offset(w * 0.82, h * 0.17),
       h * 0.055,
-      Paint()..color = AppColors.primary.withValues(alpha: 0.16),
+      Paint()..color = ClayColors.primary.withValues(alpha: 0.16),
     );
     _paintCloud(
       canvas,
@@ -275,14 +464,14 @@ class _BusRoadPainter extends CustomPainter {
     );
     canvas.drawRRect(
       roadRRect,
-      Paint()..color = AppColors.text.withValues(alpha: 0.07),
+      Paint()..color = ClayColors.text.withValues(alpha: 0.07),
     );
     canvas.drawRRect(
       roadRRect,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
-        ..color = AppColors.border,
+        ..color = ClayColors.cardOutline,
     );
 
     // Scrolling centre dashes give the road its sense of motion.
@@ -291,7 +480,7 @@ class _BusRoadPainter extends CustomPainter {
     final gap = w * 0.05;
     final period = dashWidth + gap;
     final dashOffset = (t * period * 2.4) % period;
-    final dashPaint = Paint()..color = Colors.white.withValues(alpha: 0.9);
+    final dashPaint = Paint()..color = ClayColors.surface.withValues(alpha: 0.9);
     for (var x = -period + dashOffset; x < w + period; x += period) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -311,7 +500,7 @@ class _BusRoadPainter extends CustomPainter {
         Offset(x, markerY),
         active ? h * 0.016 : h * 0.009,
         Paint()
-          ..color = (active ? AppColors.primary : AppColors.border).withValues(
+          ..color = (active ? ClayColors.primary : ClayColors.cardOutline).withValues(
             alpha: 0.9,
           ),
       );
@@ -336,7 +525,7 @@ class _BusRoadPainter extends CustomPainter {
         width: busW * 0.92,
         height: h * 0.035,
       ),
-      Paint()..color = AppColors.text.withValues(alpha: 0.12),
+      Paint()..color = ClayColors.text.withValues(alpha: 0.12),
     );
 
     // Motion lines trailing behind the bus.
@@ -348,7 +537,7 @@ class _BusRoadPainter extends CustomPainter {
       final lineY = bodyTop + busH * (0.25 + i * 0.2) + bob;
       final lineLength = busW * (0.10 + 0.06 * (i % 2));
       final lineX = busLeft - busW * 0.12 - phase * busW * 0.18;
-      linePaint.color = AppColors.primary.withValues(alpha: 0.18 * (1 - phase));
+      linePaint.color = ClayColors.primary.withValues(alpha: 0.18 * (1 - phase));
       canvas.drawLine(
         Offset(lineX, lineY),
         Offset(lineX - lineLength, lineY),
@@ -359,7 +548,7 @@ class _BusRoadPainter extends CustomPainter {
     // Bus body.
     canvas.drawRRect(
       RRect.fromRectAndRadius(bodyRect, Radius.circular(busH * 0.24)),
-      Paint()..color = AppColors.primary,
+      Paint()..color = ClayColors.primary,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -375,7 +564,7 @@ class _BusRoadPainter extends CustomPainter {
     );
 
     // Windows.
-    final windowPaint = Paint()..color = Colors.white.withValues(alpha: 0.9);
+    final windowPaint = Paint()..color = ClayColors.surface.withValues(alpha: 0.9);
     final windowTop = bodyTop + bob + busH * 0.22;
     final windowHeight = busH * 0.34;
     final windowWidth = busW * 0.13;
@@ -415,7 +604,7 @@ class _BusRoadPainter extends CustomPainter {
         ),
         Radius.circular(busH * 0.04),
       ),
-      Paint()..color = AppColors.primary.withValues(alpha: 0.12),
+      Paint()..color = ClayColors.primary.withValues(alpha: 0.12),
     );
 
     // Door.
@@ -443,7 +632,7 @@ class _BusRoadPainter extends CustomPainter {
         ),
         Radius.circular(busH * 0.04),
       ),
-      Paint()..color = AppColors.primaryDark,
+      Paint()..color = ClayColors.primaryDark,
     );
     canvas.drawCircle(
       Offset(busLeft + busW * 0.94, bodyBottom + bob - busH * 0.22),
@@ -452,9 +641,9 @@ class _BusRoadPainter extends CustomPainter {
     );
 
     // Wheels with rotating spokes.
-    final tyrePaint = Paint()..color = AppColors.text;
+    final tyrePaint = Paint()..color = Colors.black;
     final rimPaint = Paint()..color = Colors.white.withValues(alpha: 0.85);
-    final hubPaint = Paint()..color = AppColors.primaryDark;
+    final hubPaint = Paint()..color = ClayColors.primaryDark;
     final angle = t * twoPi * 3;
     _paintWheel(
       canvas,
@@ -473,32 +662,6 @@ class _BusRoadPainter extends CustomPainter {
       tyrePaint,
       rimPaint,
       hubPaint,
-    );
-  }
-
-  void _paintCloud(Canvas canvas, Offset center, double radius) {
-    final paint = Paint()..color = Colors.white.withValues(alpha: 0.75);
-    canvas.drawCircle(center, radius, paint);
-    canvas.drawCircle(
-      center.translate(radius * 0.9, radius * 0.18),
-      radius * 0.72,
-      paint,
-    );
-    canvas.drawCircle(
-      center.translate(-radius * 0.9, radius * 0.22),
-      radius * 0.62,
-      paint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: center.translate(0, radius * 0.55),
-          width: radius * 3.1,
-          height: radius * 1.1,
-        ),
-        Radius.circular(radius),
-      ),
-      paint,
     );
   }
 
@@ -529,7 +692,29 @@ class _BusRoadPainter extends CustomPainter {
     }
   }
 
-  @override
-  bool shouldRepaint(covariant _BusRoadPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+  void _paintCloud(Canvas canvas, Offset center, double radius) {
+    final paint = Paint()..color = Colors.white.withValues(alpha: 0.75);
+    canvas.drawCircle(center, radius, paint);
+    canvas.drawCircle(
+      center.translate(radius * 0.9, radius * 0.18),
+      radius * 0.72,
+      paint,
+    );
+    canvas.drawCircle(
+      center.translate(-radius * 0.9, radius * 0.22),
+      radius * 0.62,
+      paint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: center.translate(0, radius * 0.55),
+          width: radius * 3.1,
+          height: radius * 1.1,
+        ),
+        Radius.circular(radius),
+      ),
+      paint,
+    );
+  }
 }

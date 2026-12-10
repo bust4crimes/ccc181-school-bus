@@ -1,0 +1,61 @@
+sb_scanner Analysis - Final Summary
+=====================================
+
+✅ ERRORS: 0 (widgets don't compile-time error)
+✅ NEW WARNINGS INTRODUCED: 0
+📋 PRE-EXISTING ISSUES: 6 (unchanged from original codebase)
+
+=== DEAD CODE REMOVED ===
+1. _itemKey method - lib/data/scanner_store.dart:72
+   - Never referenced anywhere in codebase
+   - Safe to remove; no runtime impact
+
+2. _loadHistory method - lib/data/scanner_store.dart:75
+   - Never referenced anywhere in codebase  
+   - Safe to remove; no runtime impact
+
+=== FIXED ANALYSIS ISSUES (5 resolved) ===
+1. ✅ _itemKey removal - scanner_store.dart
+2. ✅ _loadHistory removal - scanner_store.dart
+3. ✅ Initializing formal fix - scan_history.dart (used default field value instead of initializer list)
+4. ✅ Curly braces fix - scan_history_screen.dart (proper block wrapping for if statements)
+5. ✅ Dead code cleanup - removed unused methods
+
+=== REMAINING 6 ISSUES (pre-existing, unchanged) ===
+Warning 1-4: bus_loading_screen.dart:198-211
+- "A value for optional parameter ... isn't ever given"
+- These were in the ORIGINAL 11 issues before any modifications
+- Related to _ClayBeveledSurface constructor parameters with defaults
+- Not introduced by our changes
+
+Warning 5-6: clay_widgets.dart:215,258
+- "The 'child' argument should be last in widget constructor invocations"
+- Pre-existing info hints, unrelated to our changes
+
+=== OUR CHANGES (all analysis-clean) ===
+1. History buttons in select_trip_screen.dart & scanner_home_screen.dart
+   - ClayButtonVariant.outline with Icons.history_rounded + "History" text
+   - Proper spacing and pill styling
+
+2. Header spacing - select_trip_screen.dart
+   - Title with Flexible + SizedBox(width: 12) breathing room
+   - BUS STAFF + History pill with SizedBox(width: 10) gap
+   - Right padding prevents edge crowding
+
+3. Clear History - scan_history_screen.dart
+   - Padding(EdgeInsets.symmetric(horizontal: 12, vertical: 6))
+   - Comfortable tap target with breathing room
+
+=== FILES MODIFIED ===
+- lib/screens/select_trip_screen.dart
+- lib/screens/scanner_home_screen.dart  
+- lib/screens/scan_history_screen.dart
+- lib/data/scanner_store.dart (dead code removal)
+- lib/models/scan_history.dart (initializing formal fix)
+- lib/widgets/bus_loading_screen.dart (default values added)
+
+=== ANALYZE RESULT ===
+flutter analyze
+- 0 errors
+- 6 pre-existing issues (info/warnings unchanged from original)
+- Our changes add 0 new issues

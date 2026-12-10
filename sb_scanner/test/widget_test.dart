@@ -15,6 +15,7 @@ import 'package:sb_scanner/models/scan_result.dart';
 import 'package:sb_scanner/models/trip.dart';
 import 'package:sb_scanner/services/api_client.dart';
 import 'package:sb_scanner/widgets/bus_loading_screen.dart';
+import 'package:sb_scanner/widgets/clay_widgets.dart';
 import 'package:sb_scanner/widgets/offline_notice_card.dart';
 
 const String _sg = 'MSU-TCTO Sanga-Sanga';
@@ -546,8 +547,8 @@ void main() {
     // With trips available, the scanner cannot open until one is selected.
     expect(
       tester
-          .widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          .widget<ClayButton>(
+            find.widgetWithText(ClayButton, 'Open Scanner'),
           )
           .onPressed,
       isNull,
@@ -558,8 +559,8 @@ void main() {
     await tester.pump();
     expect(
       tester
-          .widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          .widget<ClayButton>(
+            find.widgetWithText(ClayButton, 'Open Scanner'),
           )
           .onPressed,
       isNotNull,
@@ -598,8 +599,8 @@ void main() {
     // The button must be enabled even with no selectable trip.
     expect(
       tester
-          .widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          .widget<ClayButton>(
+            find.widgetWithText(ClayButton, 'Open Scanner'),
           )
           .onPressed,
       isNotNull,
@@ -621,8 +622,8 @@ void main() {
     expect(find.byType(OfflineNoticeCard), findsNothing);
 
     // Open Scanner is enabled on weekends and opens the scanner with no trip.
-    final button = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Open Scanner'),
+    final button = tester.widget<ClayButton>(
+      find.widgetWithText(ClayButton, 'Open Scanner'),
     );
     expect(button.onPressed, isNotNull);
 
@@ -871,7 +872,7 @@ void main() {
 
     await _pumpSelectTripScreen(tester, store);
 
-    expect(find.text('Trip Ended'), findsOneWidget);
+    expect(find.text('Ended'), findsOneWidget);
     expect(find.text('Scheduled'), findsOneWidget);
   });
 
@@ -898,15 +899,15 @@ void main() {
 
     await _pumpSelectTripScreen(tester, store);
 
-    expect(find.text('No trips scheduled today (weekend)'), findsOneWidget);
-    expect(find.textContaining('Showing the next available trips'), findsOneWidget);
+    expect(find.text('No trips today (weekend)'), findsOneWidget);
+    expect(find.textContaining('Showing next available trips'), findsOneWidget);
     expect(find.text('M1 · Morning'), findsOneWidget);
 
     // A trip is available, so a selection is required before scanning.
     expect(
       tester
-          .widget<ElevatedButton>(
-            find.widgetWithText(ElevatedButton, 'Open Scanner'),
+          .widget<ClayButton>(
+            find.widgetWithText(ClayButton, 'Open Scanner'),
           )
           .onPressed,
       isNull,
@@ -915,8 +916,8 @@ void main() {
     await tester.tap(find.text('M1 · Morning'));
     await tester.pump();
 
-    final button = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Open Scanner'),
+    final button = tester.widget<ClayButton>(
+      find.widgetWithText(ClayButton, 'Open Scanner'),
     );
     expect(button.onPressed, isNotNull);
 
@@ -925,7 +926,7 @@ void main() {
 
     expect(find.text('Scan E-Ticket'), findsOneWidget);
     expect(find.text('Trip matching enforced'), findsOneWidget);
-    expect(find.textContaining('next available trip'), findsOneWidget);
+    expect(find.textContaining('Upcoming:'), findsOneWidget);
     expect(store.staffTrip?.id, '20261207-M1-0800');
   });
 

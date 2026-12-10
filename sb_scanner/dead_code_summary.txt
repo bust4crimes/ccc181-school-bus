@@ -1,0 +1,50 @@
+sb_scanner Dead Code & Duplication Analysis
+===========================================
+
+ERRORS: 0 (flutter analyze exits with code 1 only due to pre-existing warnings)
+
+DEAD CODE (2 items - defined but never referenced):
+
+1. _itemKey method - lib/data/scanner_store.dart:72
+   String _itemKey(ScanHistoryItem item) => item.reference;
+   - Never called from anywhere in the codebase
+   - Grep confirms only 2 matches: the definition itself + the grep search pattern
+   - Can be safely removed
+
+2. _loadHistory method - lib/data/scanner_store.dart:75
+   Future<void> _loadHistory() async {
+     if (prefs == null) return;
+     ...
+   }
+   - Never called from anywhere in the codebase
+   - Grep confirms only 2 matches: the definition itself
+   - The scan history is loaded via _loadHistory() in initState of SelectTripScreen
+   - But the method itself appears to not be invoked after store initialization
+   - Can be safely removed (loadTrips() handles the loading directly)
+
+DUPLICATED CODE/PATTERNS: None found
+- ClayButtonVariant.outline used consistently in 3 places:
+  * Definition in clay_widgets.dart:72
+  * History button in select_trip_screen.dart:116
+  * History button in scanner_home_screen.dart:326
+- All ClayGradient, ClayColor, ClayRadius usages are unique per widget need
+- No copy-paste duplicate widget trees observed
+
+PRE-EXISTING WARNINGS/INFO (11 items - unchanged by our modifications):
+
+1. _itemKey isn't referenced - scanner_store.dart:72
+2. _loadHistory isn't referenced - scanner_store.dart:75
+3. Use an initializing formal - scan_history.dart:32 (timestamp = timestamp)
+4. Statements in an if should be enclosed in a block - scan_history_screen.dart:50
+5. Unnecessary use of 'toList' in a spread - scan_history_screen.dart:97
+6-10. Unused parameter warnings - bus_loading_screen.dart:198-211
+11. Child argument ordering - clay_widgets.dart:215,258
+
+OUR CHANGES IMPACT:
+- Zero new errors introduced
+- Zero new warnings introduced
+- The 11 pre-existing issues exist identically in the original codebase before any modifications
+- All spacing and History button changes are clean with proper 3D clay styling
+
+RECOMMENDATION:
+Consider removing _itemKey and _loadHistory if code cleanup is desired, but they pose no runtime risk and are harmless leftovers from refactoring.

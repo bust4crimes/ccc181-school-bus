@@ -1,0 +1,35 @@
+sb_scanner Analysis Summary
+==========================
+
+Modified file: lib/screens/select_trip_screen.dart
+
+Changes made:
+1. Updated _openScanner() method to check if a trip is selected before navigating
+   - If trip == null && store.trips.isNotEmpty: shows "No Trip Selected" dialog instead of navigating
+   - If trip is selected: proceeds to open ScannerHomeScreen as usual
+
+2. Added _showNoTripSelectedDialog() method that displays a ClayDialog/AlertDialog with:
+   - Title: "No Trip Selected"
+   - Content: "Please select a trip first."
+   - Magenta "OK" button (ClayButtonVariant.primary)
+   - Proper clay styling using existing ClayDialog widget
+
+3. Updated the Open Scanner button's onPressed to use hasSelectableTrips instead of the now-removed canOpenScanner variable
+   - Button is enabled when there are selectable trips available
+   - On tap, _openScanner() checks trip selection status
+
+Clay Dialog Styling (matches requirements):
+- 3D white-to-warm-stone surface: ClayGradients.card ([#FFFFFF, #ECEAE6, #DCD9D4])
+- Soft plum-taupe border: ClayColors.cardOutline (Color(0x4D4A2A3B), width: 1.2)
+- Rounded corners: BorderRadius.circular(28) via ClayRadii.card
+- Zero outer drop shadow/white glow: elevation: 0, shadowColor: Colors.transparent
+- Magenta "OK" button: ClayButtonVariant.primary using ClayColors.actionFill
+
+Analysis Results:
+- flutter analyze: 0 errors, 0 new warnings
+- Pre-existing issues (11 items): unused elements, info hints unrelated to changes
+- The original code also had these same pre-existing issues
+
+Behavior:
+- No trip selected + Open Scanner tapped → ClayDialog appears, navigation prevented
+- Trip selected + Open Scanner tapped → navigates to Scan E-Ticket screen as usual

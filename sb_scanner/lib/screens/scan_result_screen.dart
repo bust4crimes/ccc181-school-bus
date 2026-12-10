@@ -4,7 +4,8 @@ import '../data/scanner_store.dart';
 import '../models/booking.dart';
 import '../models/scan_result.dart';
 import '../models/trip.dart';
-import '../theme/app_theme.dart';
+import '../theme/clay_theme.dart';
+import '../widgets/clay_widgets.dart';
 import '../widgets/offline_notice_card.dart';
 
 class ScanResultScreen extends StatefulWidget {
@@ -52,7 +53,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           content: Text(
             'Wrong trip: this ticket belongs to a different bus trip.',
           ),
-          backgroundColor: AppColors.bad,
+          backgroundColor: ClayColors.bad,
         ),
       );
       return;
@@ -65,7 +66,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           content: Text(
             'This trip has already ended. Boarding is no longer available.',
           ),
-          backgroundColor: AppColors.bad,
+          backgroundColor: ClayColors.bad,
         ),
       );
       return;
@@ -97,7 +98,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error), backgroundColor: AppColors.bad),
+          SnackBar(content: Text(error), backgroundColor: ClayColors.bad),
         );
       }
       return;
@@ -146,19 +147,19 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     if (confirmed) {
       title = 'TICKET CONFIRMED SUCCESSFULLY';
       description = 'Boarding has been confirmed for this passenger.';
-      color = AppColors.ok;
+      color = ClayColors.ok;
       icon = Icons.check_circle_rounded;
     } else if (tripEnded) {
       title = 'TRIP ENDED';
       description =
           'This trip has already ended. Scanning and boarding are no longer available.';
-      color = AppColors.bad;
+      color = ClayColors.bad;
       icon = Icons.timer_off_outlined;
     } else if (result == ScanResult.wrongTrip) {
       title = 'WRONG TRIP';
       description =
           'This e-ticket belongs to a different bus trip. Do not board this passenger.';
-      color = AppColors.bad;
+      color = ClayColors.bad;
       icon = Icons.wrong_location_outlined;
     } else {
       switch (result) {
@@ -173,17 +174,23 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 ? 'Ticket verified. No trip is selected, so trip matching was not checked.'
                 : 'Ticket verified.';
           }
-          color = AppColors.ok;
+          color = ClayColors.ok;
           icon = Icons.check_circle_rounded;
+          break;
+        case ScanResult.wrongTrip:
+          title = 'WRONG TRIP';
+          description =
+              'This e-ticket belongs to a different bus trip. Do not board this passenger.';
+          color = ClayColors.bad;
+          icon = Icons.wrong_location_outlined;
           break;
         case ScanResult.notFound:
         case ScanResult.cancelled:
-        case ScanResult.wrongTrip:
         case ScanResult.alreadyUsed:
         case ScanResult.expired:
           title = 'INVALID TICKET';
           description = currentScanOut.message;
-          color = AppColors.bad;
+          color = ClayColors.bad;
           icon = Icons.error_outline;
           break;
       }
@@ -209,14 +216,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
+                ClayContainer(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
+                  color: ClayColors.surface,
                   child: Column(
                     children: [
                       Text(
@@ -224,7 +226,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 15,
-                          color: AppColors.text,
+                          color: ClayColors.text,
                           height: 1.3,
                         ),
                       ),
@@ -241,21 +243,21 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                         ),
                       ],
                       if (tripMismatch) ...[
-                        const SizedBox(height: 10),
+const SizedBox(height: 10),
                         const Divider(height: 1),
                         const SizedBox(height: 10),
                         _tripDetails(
                           'Ticket belongs to',
                           trip: ticketTrip,
                           fallbackId: ticketTripId,
-                          color: AppColors.bad,
+                          color: ClayColors.bad,
                         ),
                         const SizedBox(height: 8),
                         _tripDetails(
                           'You selected',
                           trip: selectedTrip,
                           fallbackId: selectedTrip.id,
-                          color: AppColors.primary,
+                          color: ClayColors.primary,
                         ),
                       ] else if (tripMatch) ...[
                         const SizedBox(height: 10),
@@ -266,7 +268,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                           'Trip matches your selection',
                           trip: selectedTrip,
                           fallbackId: selectedTrip.id,
-                          color: AppColors.ok,
+                          color: ClayColors.ok,
                           isMatchBanner: true,
                         ),
                       ] else if (selectedTrip != null) ...[
@@ -277,7 +279,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                           'Selected trip',
                           trip: selectedTrip,
                           fallbackId: selectedTrip.id,
-                          color: AppColors.primary,
+                          color: ClayColors.primary,
                         ),
                       ] else if (ticketTrip != null) ...[
                         const SizedBox(height: 10),
@@ -285,7 +287,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                         const SizedBox(height: 10),
                         _matchNotice(
                           'No trip selected — trip match was not checked',
-                          color: AppColors.muted,
+                          color: ClayColors.muted,
                           icon: Icons.info_outline,
                         ),
                         const SizedBox(height: 8),
@@ -293,7 +295,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                           'Ticket trip',
                           trip: ticketTrip,
                           fallbackId: ticketTripId,
-                          color: AppColors.primary,
+                          color: ClayColors.primary,
                         ),
                       ],
                     ],
@@ -309,18 +311,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
             bottom: 0,
             child: SafeArea(
               top: false,
-              child: Container(
+              child: ClayContainer(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, -4),
-                    ),
-                  ],
-                ),
+                color: ClayColors.surface,
                 child: _buildActionButtons(canConfirm, confirmed, result, isAlreadyUsed),
               ),
             ),
@@ -334,11 +327,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     if (canConfirm) {
       return SizedBox(
         width: double.infinity,
-        child: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.ok,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-          ),
+        child: ClayButton(
+          variant: ClayButtonVariant.primary,
+          height: 54,
           onPressed: _isConfirming ? null : _handleConfirmBoarding,
           child: _isConfirming
               ? const SizedBox(
@@ -355,7 +346,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     } else if (confirmed) {
       return SizedBox(
         width: double.infinity,
-        child: ElevatedButton(
+        child: TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Scan Next Ticket'),
         ),
@@ -363,7 +354,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     } else {
       return SizedBox(
         width: double.infinity,
-        child: ElevatedButton(
+        child: TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(
             result == ScanResult.wrongTrip || isAlreadyUsed
@@ -380,14 +371,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     required Color color,
     required IconData icon,
   }) {
-    return Container(
-      width: double.infinity,
+    return ClayContainer(
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
+      color: ClayColors.surface,
       child: Row(
         children: [
           Icon(icon, color: color, size: 18),
@@ -395,8 +381,8 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(
-                color: color,
+              style: const TextStyle(
+                color: ClayColors.muted,
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
               ),
@@ -418,14 +404,9 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
     final line = trip?.scheduleLine ?? '';
     final route = trip == null ? '' : '${trip.from} → ${trip.to}';
 
-    return Container(
-      width: double.infinity,
+    return ClayContainer(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isMatchBanner ? 0.1 : 0.06),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
+      color: ClayColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -436,8 +417,8 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
                 const SizedBox(width: 8),
                 Text(
                   label,
-                  style: TextStyle(
-                    color: color,
+                  style: const TextStyle(
+                    color: ClayColors.primary,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                   ),
@@ -448,8 +429,8 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
           ] else ...[
             Text(
               label.toUpperCase(),
-              style: TextStyle(
-                color: color,
+              style: const TextStyle(
+                color: ClayColors.primary,
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 0.6,
@@ -463,7 +444,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 15,
-              color: AppColors.text,
+              color: ClayColors.text,
             ),
           ),
           if (line.isNotEmpty) ...[
@@ -471,7 +452,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
             Text(
               line,
               softWrap: true,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: const TextStyle(color: ClayColors.muted, fontSize: 12),
             ),
           ],
           if (route.isNotEmpty) ...[
@@ -479,7 +460,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
             Text(
               route,
               softWrap: true,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: const TextStyle(color: ClayColors.muted, fontSize: 12),
             ),
           ],
         ],
@@ -495,7 +476,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            style: const TextStyle(color: ClayColors.muted, fontSize: 13),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -507,7 +488,7 @@ class _ScanResultScreenState extends State<ScanResultScreen> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w600,
-                color: AppColors.text,
+                color: ClayColors.text,
                 fontSize: 13,
               ),
             ),

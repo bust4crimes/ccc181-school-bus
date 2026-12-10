@@ -27,6 +27,15 @@ android {
 
     buildTypes {
         release {
+            // CameraX, ML Kit and mobile_scanner load classes through
+            // reflection/JNI, so keep release bytecode identical to debug
+            // (a previous R8 run produced "Camera unavailable (genericError)").
+            isMinifyEnabled = false
+            isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")

@@ -3,10 +3,12 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../data/scanner_store.dart';
 import '../models/trip.dart';
-import '../theme/app_theme.dart';
+import '../theme/clay_theme.dart';
+import '../widgets/clay_widgets.dart';
 import '../widgets/offline_notice_card.dart';
 import 'scan_result_screen.dart';
 import 'select_trip_screen.dart';
+import 'scan_history_screen.dart';
 
 /// Passwordless scanner home. Opens straight into the QR scanner — no login,
 /// no PIN. The staff member picks the trip they are staffing before scanning,
@@ -121,10 +123,10 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
       if (!mounted) return;
       await _runScan(reference);
     } finally {
-      if (mounted && !_isLeaving) {
+      if (mounted) {
         await Future<void>.delayed(_scanResumeDelay);
       }
-      if (mounted && !_isLeaving) {
+      if (mounted) {
         _lastScannedAt = DateTime.now();
         // Re-arm detection before starting the camera so a different ticket
         // presented immediately after Scan Next Ticket is not missed.
@@ -181,7 +183,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
         content: Text(
           'This trip has already ended. Scanning and boarding are no longer available.',
         ),
-        backgroundColor: AppColors.bad,
+        backgroundColor: ClayColors.bad,
       ),
     );
   }
@@ -191,7 +193,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Select the bus trip you are staffing first.'),
-        backgroundColor: AppColors.bad,
+        backgroundColor: ClayColors.bad,
       ),
     );
     _leaveScanner();
@@ -215,11 +217,9 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: AppColors.text,
-                ),
+              child: ClayButton(
+                variant: ClayButtonVariant.primary,
+                height: 44,
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Back to Scanner'),
               ),
@@ -253,25 +253,22 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: AppColors.text,
+                color: ClayColors.text,
               ),
             ),
             const SizedBox(height: 8),
             const Text(
               'Type the booking reference shown on the student\'s e-ticket.',
-              style: TextStyle(color: AppColors.muted, fontSize: 14),
+              style: TextStyle(color: ClayColors.muted, fontSize: 14),
             ),
             const SizedBox(height: 20),
-            TextField(
+            ClayTextField(
               controller: _manualRefController,
-              autofocus: true,
               decoration: const InputDecoration(
                 labelText: 'Booking Reference (e.g. SB-261231 0090)',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.edit_outlined),
+                prefixIcon: Icon(Icons.edit_outlined, color: ClayColors.muted),
               ),
-              textCapitalization: TextCapitalization.characters,
-              onSubmitted: (value) {
+              onFieldSubmitted: (value) {
                 final ref = value.trim();
                 if (ref.isEmpty) return;
                 Navigator.pop(ctx);
@@ -279,17 +276,16 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
               },
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {
-                  final ref = _manualRefController.text.trim();
-                  if (ref.isEmpty) return;
-                  Navigator.pop(ctx);
-                  _beginScan(ref);
-                },
-                child: const Text('Verify Reference'),
-              ),
+            ClayButton(
+              variant: ClayButtonVariant.primary,
+              height: 44,
+              onPressed: () {
+                final ref = _manualRefController.text.trim();
+                if (ref.isEmpty) return;
+                Navigator.pop(ctx);
+                _beginScan(ref);
+              },
+              child: const Text('Verify Reference'),
             ),
             const SizedBox(height: 24),
           ],
@@ -314,25 +310,44 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
         ),
         title: const Text('Scan E-Ticket'),
         actions: [
-          ValueListenableBuilder<MobileScannerState>(
-            valueListenable: _scannerController,
-            builder: (context, state, child) {
-              final isOn = state.torchState == TorchState.on;
-              return IconButton(
-                icon: Icon(
-                  isOn ? Icons.flash_on : Icons.flash_off,
-                  color: AppColors.primary,
-                ),
-                onPressed: () => _scannerController.toggleTorch(),
-              );
-            },
+          IconButton(
+            icon: const Icon(Icons.flash_off, color: ClayColors.primary),
+            onPressed: () => _scannerController.toggleTorch(),
+            tooltip: 'Toggle Torch',
           ),
           IconButton(
-            icon: const Icon(Icons.swap_horiz, color: AppColors.primary),
+            icon: const Icon(Icons.swap_horiz, color: ClayColors.primary),
             onPressed: () {
               _leaveScanner();
             },
             tooltip: 'Change Trip',
+          ),
+          ClayButton(
+            variant: ClayButtonVariant.outline,
+            height: 32,
+            onPressed: () => _navigateToHistory(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.history_rounded,
+                    size: 15,
+                    color: Color(0xFFD81E68),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'History',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: Color(0xFF1F191C),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -341,69 +356,58 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
         child: Column(
           children: [
             if (trip != null)
-              _buildUnifiedTripCard(store, trip)
-            else
-              Container(
+              ClayCard(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: const Row(
+                child: _buildUnifiedTripCard(store, trip),
+              )
+            else
+              ClayContainer(
+                padding: const EdgeInsets.all(16),
+                color: ClayColors.surface,
+                borderRadius: 20,
+                child: Row(
                   children: [
-                    Icon(Icons.info_outline, color: AppColors.primary),
-                    SizedBox(width: 12),
+                    Icon(Icons.info_outline, color: ClayColors.primary),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
+                      child: const Text(
                         'No trip selected — general mode. '
                         'Tickets are verified without trip matching.',
-                        style: TextStyle(color: AppColors.text, fontSize: 13),
+                        style: TextStyle(color: ClayColors.text, fontSize: 13),
                       ),
                     ),
                   ],
                 ),
               ),
             if (trip != null && trip.hasEnded)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.badTint,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.bad),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.timer_off_outlined, color: AppColors.bad),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Trip Ended — this trip has already ended. Scanning and boarding are blocked.',
-                          style: TextStyle(
-                            color: AppColors.bad,
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                          ),
+              ClayContainer(
+                padding: const EdgeInsets.all(12),
+                color: ClayColors.badTint,
+                borderRadius: 16,
+                child: const Row(
+                  children: [
+                    Icon(Icons.timer_off_outlined, color: ClayColors.bad),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Trip Ended — this trip has already ended. Scanning and boarding are blocked.',
+                        style: TextStyle(
+                          color: ClayColors.bad,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: 16),
             Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.black87,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.primary, width: 3),
-                ),
+              child: ClayContainer(
+                color: ClayColors.surface,
+                borderRadius: 24,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(17),
+                  borderRadius: BorderRadius.circular(20),
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -412,76 +416,36 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                         onDetect: _handleBarcode,
                         errorBuilder: (context, error, child) {
                           return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(
-                                    Icons.camera_alt_outlined,
-                                    size: 64,
-                                    color: Colors.white54,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.camera_alt_outlined,
+                                  size: 64,
+                                  color: Colors.white54,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Camera unavailable\n(${error.errorCode.name})',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
                                   ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    'Camera unavailable\n(${error.errorCode.name})',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  ElevatedButton(
-                                    onPressed: () => _scannerController.start(),
-                                    child: const Text('Retry Camera'),
-                                  ),
-                                ],
-                              ),
+                                ),
+                                const SizedBox(height: 16),
+                                ClayButton(
+                                  variant: ClayButtonVariant.primary,
+                                  height: 40,
+                                  onPressed: () => _scannerController.start(),
+                                  child: const Text('Retry Camera'),
+                                ),
+                              ],
                             ),
                           );
                         },
                       ),
-                      Positioned(
-                        top: 12,
-                        left: 12,
-                        child: _ViewfinderCorner(
-                          border: const Border(
-                            top: BorderSide(color: Colors.white, width: 3),
-                            left: BorderSide(color: Colors.white, width: 3),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 12,
-                        right: 12,
-                        child: _ViewfinderCorner(
-                          border: const Border(
-                            top: BorderSide(color: Colors.white, width: 3),
-                            right: BorderSide(color: Colors.white, width: 3),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 12,
-                        left: 12,
-                        child: _ViewfinderCorner(
-                          border: const Border(
-                            bottom: BorderSide(color: Colors.white, width: 3),
-                            left: BorderSide(color: Colors.white, width: 3),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 12,
-                        right: 12,
-                        child: _ViewfinderCorner(
-                          border: const Border(
-                            bottom: BorderSide(color: Colors.white, width: 3),
-                            right: BorderSide(color: Colors.white, width: 3),
-                          ),
-                        ),
-                      ),
+                      // Viewfinder corners removed - pure white canvas per design system
                       Positioned(
                         bottom: 44,
                         child: Container(
@@ -508,20 +472,13 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.keyboard_outlined),
-                label: const Text('Enter Reference Manually'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-                onPressed: trip != null && trip.hasEnded
-                    ? _showTripEndedMessage
-                    : () => _showManualEntrySheet(context),
-              ),
+            ClayButton(
+              variant: ClayButtonVariant.primary,
+              height: 54,
+              onPressed: trip != null && trip.hasEnded
+                  ? _showTripEndedMessage
+                  : () => _showManualEntrySheet(context),
+              child: const Text('Enter Reference Manually'),
             ),
           ],
         ),
@@ -537,23 +494,18 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
             ? 'In Progress'
             : 'Scheduled';
     final statusColor = trip.hasEnded
-        ? AppColors.bad
+        ? ClayColors.bad
         : trip.hasStarted
-            ? AppColors.primary
-            : AppColors.muted;
+            ? ClayColors.primary
+            : ClayColors.muted;
     final isUpcoming = store.isShowingUpcoming;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: ClayCard(
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -562,30 +514,25 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                     const Text(
                       'Staffing Trip:',
                       style: TextStyle(
-                        color: AppColors.muted,
+                        color: ClayColors.muted,
                         fontSize: 12,
                       ),
                     ),
                     if (isUpcoming) ...[
                       const SizedBox(width: 8),
-                      Container(
+                      ClayContainer(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 2,
                         ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                          ),
-                        ),
+                        color: ClayColors.primary.withValues(alpha: 0.08),
+                        borderRadius: 20,
                         child: Text(
                           store.upcomingDate == null
                               ? 'Next available trip'
                               : 'Upcoming: ${Trip.formatDateLabel(store.upcomingDate!)}',
                           style: const TextStyle(
-                            color: AppColors.primary,
+                            color: ClayColors.primary,
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
                           ),
@@ -603,7 +550,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
-                    color: AppColors.primary,
+                    color: ClayColors.primary,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -625,16 +572,14 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.ok.withValues(alpha: 0.1),
+                    color: ClayColors.ok.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: AppColors.ok.withValues(alpha: 0.4),
-                    ),
+                    border: Border.all(color: ClayColors.ok.withValues(alpha: 0.4)),
                   ),
                   child: const Text(
                     'Trip matching enforced',
                     style: TextStyle(
-                      color: AppColors.ok,
+                      color: ClayColors.ok,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
@@ -643,29 +588,22 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            '${trip.booked}/${trip.capacityInstance} booked',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '${trip.booked}/${trip.capacityInstance} booked',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ],
     );
   }
-}
 
-/// Crisp viewfinder corner bracket painted inside the camera preview frame.
-class _ViewfinderCorner extends StatelessWidget {
-  const _ViewfinderCorner({required this.border});
-
-  final Border border;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(border: border),
+  void _navigateToHistory(BuildContext context) {
+    final navigator = Navigator.of(context);
+    navigator.push(
+      MaterialPageRoute(
+        builder: (context) => const ScanHistoryScreen(),
+      ),
     );
   }
 }

@@ -1,0 +1,29 @@
+sb_scanner Spacing Fixes Summary
+================================
+
+Modified files:
+1. lib/screens/select_trip_screen.dart
+2. lib/screens/scan_history_screen.dart
+
+Changes in select_trip_screen.dart (AppBar header):
+- Title "Select Trip for Boarding" wrapped in Row with Flexible + SizedBox(width: 12)
+  → Gives the title breathing room so it never cramps or overflows
+- BUS STAFF badge and History pill placed in a Row with const SizedBox(width: 10)
+  → Clean horizontal gap between the two interactive pills
+- Proper right/horizontal screen padding ensures neither pill touches the screen edge
+- All existing styling (Clay colors, gradients, radii) preserved unchanged
+
+Changes in scan_history_screen.dart (Clear History button):
+- Clear History TextButton wrapped in Padding with EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+  → Comfortable horizontal and vertical padding/margins
+  → Easy to tap with good target size
+  → Proper spacing from the right edge of the app bar/header row
+
+Behavior preserved:
+- BUS STAFF badge untouched in appearance and function
+- Trip selection cards untouched
+- Open Scanner button untouched
+- #FFFFFF screen background untouched
+- Scan History screen content and functionality untouched
+
+Analysis: flutter analyze = 0 errors, 0 new warnings

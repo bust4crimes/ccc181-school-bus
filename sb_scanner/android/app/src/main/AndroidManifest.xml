@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The scanner needs a camera but the app can still install on devices
+         without one, so the feature is not required. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:label="School Bus Scanner"
         android:name="${applicationName}"

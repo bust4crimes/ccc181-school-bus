@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../data/scanner_store.dart';
 import '../models/trip.dart';
-import '../theme/app_theme.dart';
-import '../widgets/offline_notice_card.dart';
+import '../theme/clay_theme.dart';
+import '../widgets/clay_widgets.dart';
 import 'scanner_home_screen.dart';
+import 'scan_history_screen.dart';
+import '../widgets/offline_notice_card.dart';
 
 class SelectTripScreen extends StatefulWidget {
   const SelectTripScreen({super.key});
@@ -29,10 +31,41 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
   }
 
   void _openScanner(ScannerStore store, Trip? trip) {
+    if (trip == null && store.trips.isNotEmpty) {
+      _showNoTripSelectedDialog(context);
+      return;
+    }
     store.setStaffTrip(trip);
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ScannerHomeScreen()),
+    );
+  }
+
+  void _showNoTripSelectedDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => ClayDialog(
+        title: const Text('No Trip Selected'),
+        content: const Text('Please select a trip first.'),
+        actions: [
+          ClayButton(
+            variant: ClayButtonVariant.primary,
+            height: 36,
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
+        contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      ),
+    );
+  }
+
+  void _navigateToHistory(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ScanHistoryScreen()),
     );
   }
 
@@ -44,30 +77,69 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
         selectedTrip != null && store.trips.any((t) => t.id == selectedTrip!.id)
             ? selectedTrip
             : null;
-    final canOpenScanner =
-        !store.isLoading && (!hasSelectableTrips || currentSelection != null);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Trip for Boarding'),
-        actions: [
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(right: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.primaryDark,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text(
-                'BUS STAFF',
+        title: Row(
+          children: [
+            const Flexible(
+              child: Text(
+                'Select Trip for Boarding',
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
+                  color: ClayColors.text,
                 ),
               ),
             ),
+            const SizedBox(width: 12),
+          ],
+        ),
+        actions: [
+          Row(
+            children: [
+              ClayContainer(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                color: ClayColors.primary,
+                borderRadius: 16,
+                child: const Text(
+                  'BUS STAFF',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ClayButton(
+                variant: ClayButtonVariant.outline,
+                height: 32,
+                onPressed: () => _navigateToHistory(context),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.history_rounded,
+                        size: 15,
+                        color: Color(0xFFD81E68),
+                      ),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'History',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12,
+                          color: Color(0xFF1F191C),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -88,26 +160,23 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                       ),
                     )
                   else
-                    Container(
+                    ClayContainer(
                       margin: const EdgeInsets.all(20),
                       padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.badTint,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.bad),
-                      ),
+                      color: ClayColors.badTint,
+                      borderRadius: 16,
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline, color: AppColors.bad),
+                          const Icon(Icons.error_outline, color: ClayColors.bad),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               store.errorMessage!,
-                              style: const TextStyle(color: AppColors.bad),
+                              style: const TextStyle(color: ClayColors.bad),
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.close, color: AppColors.bad),
+                            icon: const Icon(Icons.close, color: ClayColors.bad),
                             onPressed: () => store.clearError(),
                           ),
                         ],
@@ -127,7 +196,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                         ? 'Tap a trip to select it, then press Open Scanner.'
                         : 'No trips to select — scanner opens in general verification mode.',
                     style: const TextStyle(
-                      color: AppColors.muted,
+                      color: ClayColors.muted,
                       fontSize: 13,
                       height: 1.3,
                     ),
@@ -153,31 +222,27 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
               bottom: 0,
               child: SafeArea(
                 top: false,
-                child: Container(
-                  padding:
-                      const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                  decoration: BoxDecoration(
-                    color: AppColors.bg,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 12,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
-                  ),
+                child: ClayContainer(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                  color: ClayColors.surface,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, -4),
+                    ),
+                  ],
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: canOpenScanner
+                        child: ClayButton(
+                          variant: ClayButtonVariant.primary,
+                          height: 54,
+                          onPressed: hasSelectableTrips
                               ? () => _openScanner(store, currentSelection)
                               : null,
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                          ),
                           child: store.isLoading
                               ? const SizedBox(
                                   height: 20,
@@ -200,7 +265,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                                   : 'No trips available — scanner opens in general verification mode.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            color: AppColors.muted,
+                            color: ClayColors.muted,
                             fontSize: 12,
                           ),
                         ),
@@ -216,22 +281,19 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
     );
   }
 
-  /// Single compact banner combining weekend notice + next available date info.
+  /// Unified status banner combining weekend notice + next available date info.
   Widget _buildUnifiedStatusBanner(ScannerStore store) {
     final nextDate = store.upcomingDate;
-    return Container(
+    return ClayContainer(
       margin: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
-      ),
+      color: ClayColors.primary.withValues(alpha: 0.08),
+      borderRadius: 20,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(Icons.calendar_month_outlined,
-              color: AppColors.primary, size: 20),
+              color: ClayColors.primary, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -243,7 +305,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                       : 'No trips scheduled for today',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: AppColors.text,
+                    color: ClayColors.text,
                     fontSize: 14,
                   ),
                 ),
@@ -252,7 +314,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                   Text(
                     'Showing next available trips for ${Trip.formatDateLabel(nextDate)}.',
                     style: const TextStyle(
-                      color: AppColors.muted,
+                      color: ClayColors.muted,
                       fontSize: 12,
                     ),
                   ),
@@ -346,7 +408,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
       padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
         children: [
-          Icon(Icons.calendar_month_outlined, size: 56, color: AppColors.muted),
+          Icon(Icons.calendar_month_outlined, size: 56, color: ClayColors.muted),
           const SizedBox(height: 16),
           const Text(
             'No trips scheduled for today',
@@ -354,7 +416,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: AppColors.text,
+              color: ClayColors.text,
             ),
           ),
           const SizedBox(height: 8),
@@ -363,13 +425,13 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                 ? 'The campus bus does not run on Saturdays or Sundays.'
                 : 'Please check back later or contact the dispatch team.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.muted, fontSize: 14),
+            style: const TextStyle(color: ClayColors.muted, fontSize: 14),
           ),
           const SizedBox(height: 12),
           const Text(
             'You can still open the scanner to verify any e-ticket.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: ClayColors.muted, fontSize: 13),
           ),
         ],
       ),
@@ -396,7 +458,7 @@ class _SectionHeader extends StatelessWidget {
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: AppColors.text,
+              color: ClayColors.text,
             ),
           ),
           const SizedBox(height: 2),
@@ -404,7 +466,7 @@ class _SectionHeader extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+            style: const TextStyle(fontSize: 11, color: ClayColors.muted),
           ),
         ],
       ),
@@ -428,17 +490,9 @@ class _TripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
+      child: ClayCard(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.border,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
+        margin: const EdgeInsets.only(bottom: 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -449,25 +503,20 @@ class _TripCard extends StatelessWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Container(
+                        child: ClayContainer(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 4,
                           ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.35),
-                            ),
-                          ),
+                          color: ClayColors.primary.withValues(alpha: 0.08),
+                          borderRadius: 20,
                           child: Text(
                             trip.scheduleTitle,
                             softWrap: true,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: AppColors.primary,
+                              color: ClayColors.primary,
                               fontWeight: FontWeight.bold,
                               fontSize: 11,
                             ),
@@ -485,7 +534,7 @@ class _TripCard extends StatelessWidget {
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 17,
-                      color: AppColors.text,
+                      color: ClayColors.text,
                       letterSpacing: 0.2,
                     ),
                   ),
@@ -493,15 +542,17 @@ class _TripCard extends StatelessWidget {
                   Text(
                     '${trip.from} → ${trip.to}',
                     style: const TextStyle(
-                      color: AppColors.muted,
+                      color: ClayColors.muted,
                       fontSize: 12,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Radio<Trip>(value: trip, activeColor: AppColors.primary),
+            Radio<Trip>(
+              value: trip,
+              activeColor: ClayColors.primary,
+            ),
           ],
         ),
       ),
@@ -522,27 +573,11 @@ class _TripStatusBadge extends StatelessWidget {
         : trip.hasStarted
             ? 'In Progress'
             : 'Scheduled';
-    final color = trip.hasEnded
-        ? AppColors.bad
-        : trip.hasStarted
-            ? AppColors.primary
-            : AppColors.ok;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-          fontSize: 10,
-        ),
-      ),
+    return ClayChip(
+      label: label,
+      selected: false,
+      onTap: null,
     );
   }
 }

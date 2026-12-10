@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/booking.dart';
+import '../models/scan_history.dart';
 import '../models/scan_result.dart';
 import '../models/trip.dart';
 import '../services/api_client.dart';
@@ -11,9 +14,13 @@ import '../widgets/offline_notice_card.dart';
 class ScannerStore extends ChangeNotifier {
   final ApiClient _apiClient;
   final DateTime Function() _now;
+  final SharedPreferences? prefs;
 
-  ScannerStore({ApiClient? apiClient, DateTime Function()? now})
-    : _apiClient = apiClient ?? ApiClient(),
+  ScannerStore({
+    ApiClient? apiClient,
+    DateTime Function()? now,
+    this.prefs,
+  }) : _apiClient = apiClient ?? ApiClient(),
       _now = now ?? DateTime.now;
 
   /// Trips on today's calendar day.
@@ -53,6 +60,27 @@ class ScannerStore extends ChangeNotifier {
   bool get isWeekendToday {
     final now = _now();
     return now.weekday >= DateTime.saturday;
+  }
+
+  /// List of historically scanned/boarded tickets, persisted across app restarts.
+  List<ScanHistoryItem> scanHistory = [];
+
+  /// Key used in SharedPreferences for the history list.
+  static const String _historyKey = 'scan_history';
+
+
+
+  /// Saves the current history list to SharedPreferences.
+  Future<void> _saveHistory() async {
+    if (prefs == null) return;
+    final jsonList = scanHistory.map((item) => jsonEncode(item.toJson())).toList(growable: false);
+    prefs!.setStringList(_historyKey, jsonList);
+  }
+
+  /// Clears the scan history and persists an empty list to SharedPreferences.
+  Future<void> clearHistory() async {
+    scanHistory = [];
+    await _saveHistory();
   }
 
   /// Loads today's trips. When today has no scheduled trips (weekends or
@@ -137,10 +165,41 @@ class ScannerStore extends ChangeNotifier {
     _setLoading(true);
     clearError(notify: false);
     try {
-      return await _apiClient.scanReference(
+      final result = await _apiClient.scanReference(
         reference: reference.trim(),
         staffTripId: staffTrip?.id,
       );
+      // Persist the scanned ticket to history
+      final bookingOut = result.booking;
+      if (bookingOut != null) {
+        final existingIndex = scanHistory.indexWhere(
+          (item) => item.reference == bookingOut.reference,
+        );
+        final now = DateTime.now();
+        final status = bookingOut.statusEnum == BookingStatus.used ? 'Used' : 'Verified';
+        final trip = bookingOut.trip;
+        final newItem = ScanHistoryItem.fromScan(
+          reference: bookingOut.reference,
+          passengerName: bookingOut.studentName,
+          studentId: bookingOut.studentId,
+          trip: trip,
+          timestamp: now,
+          status: status,
+        );
+        if (existingIndex >= 0) {
+          // Update existing item's timestamp and status
+          scanHistory[existingIndex] = newItem.copyWith(
+            timestamp: now,
+            status: status,
+          );
+        } else {
+          // Add new item at the top
+          scanHistory.insert(0, newItem);
+        }
+        await _saveHistory();
+        notifyListeners();
+      }
+      return result;
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
         final msg = _handleError(e, 'Scan failed');
@@ -179,6 +238,33 @@ class ScannerStore extends ChangeNotifier {
         reference: booking.reference,
         staffTripId: staffTrip?.id,
       );
+      // Persist the boarded ticket to history
+      final now = DateTime.now();
+      final status = 'Boarded';
+      final existingIndex = scanHistory.indexWhere(
+        (item) => item.reference == booking.reference,
+      );
+      final trip = booking.trip;
+      final newItem = ScanHistoryItem.fromScan(
+        reference: booking.reference,
+        passengerName: booking.studentName,
+        studentId: booking.studentId,
+        trip: trip,
+        timestamp: now,
+        status: status,
+      );
+      if (existingIndex >= 0) {
+        // Update existing item's timestamp and status
+        scanHistory[existingIndex] = newItem.copyWith(
+          timestamp: now,
+          status: status,
+        );
+      } else {
+        // Add new item at the top
+        scanHistory.insert(0, newItem);
+      }
+      await _saveHistory();
+      notifyListeners();
       return null;
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
