@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
 import '../../models/booking.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/clay_theme.dart';
+import '../../widgets/clay_widgets.dart';
 import '../../widgets/offline_notice_card.dart';
 import '../../widgets/trip_header.dart';
 import 'booking_flow.dart';
@@ -44,10 +45,7 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
       _lastStudentId = id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        Provider.of<BookingStore>(
-          context,
-          listen: false,
-        ).refreshAllBookings();
+        Provider.of<BookingStore>(context, listen: false).refreshAllBookings();
       });
     }
   }
@@ -64,6 +62,7 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (store.errorMessage != null && store.offlineError) ...[
@@ -78,14 +77,14 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 width: 88,
                 height: 88,
                 decoration: const BoxDecoration(
-                  color: AppColors.maroonTint,
+                  color: ClayColors.maroonTint,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
                 child: const Icon(
                   Icons.bookmark_border,
                   size: 40,
-                  color: AppColors.bad,
+                  color: ClayColors.bad,
                 ),
               ),
               const SizedBox(height: 16),
@@ -94,20 +93,22 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.text,
+                  color: ClayColors.text,
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
                 'You have not booked any school bus trip yet.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: ClayColors.muted),
               ),
               const SizedBox(height: 24),
-              ElevatedButton(
+              ClayButton(
                 onPressed: () async {
                   await openBookingFlow(context);
                 },
+                variant: ClayButtonVariant.primary,
+                height: 54,
                 child: const Text('Book a Trip'),
               ),
             ],
@@ -121,7 +122,8 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
       child: ListView.builder(
         padding: const EdgeInsets.all(20),
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: bookings.length + 1, // +1 for the "Book a Trip" button at the end
+        itemCount:
+            bookings.length + 1, // +1 for the "Book a Trip" button at the end
         itemBuilder: (context, index) {
           if (index == bookings.length) {
             // "Book a Trip" button at the bottom
@@ -130,15 +132,13 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton.icon(
+                  child: ClayButton(
                     onPressed: () async {
                       await openBookingFlow(context);
                     },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Book a Trip'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
+                    variant: ClayButtonVariant.primary,
+                    height: 56,
+                    child: const Text('Book a Trip'),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -163,7 +163,7 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                   builder: (context) => Scaffold(
                     appBar: AppBar(
                       title: const Text('E-Ticket'),
-                      backgroundColor: Colors.white,
+                      backgroundColor: ClayColors.surface,
                     ),
                     body: SafeArea(
                       child: MyETicketScreen(
@@ -188,11 +188,8 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
     BookingStore store,
     String reference,
   ) async {
-    showModalBottomSheet(
+    await showClayBottomSheet<void>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -204,19 +201,18 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: AppColors.text,
+                color: ClayColors.text,
               ),
             ),
             const SizedBox(height: 12),
             const Text(
               'Your spot will be released immediately.',
-              style: TextStyle(color: AppColors.muted),
+              style: TextStyle(color: ClayColors.muted),
             ),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.bad),
+              child: ClayButton(
                 onPressed: store.isLoading
                     ? null
                     : () async {
@@ -224,9 +220,9 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (context.mounted) {
                           if (error != null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(error)),
-                            );
+                            ScaffoldMessenger.of(
+                              context,
+                            ).showSnackBar(SnackBar(content: Text(error)));
                           } else {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
@@ -238,6 +234,8 @@ class _MyBookingScreenState extends State<MyBookingScreen> {
                           }
                         }
                       },
+                variant: ClayButtonVariant.danger,
+                height: 54,
                 child: store.isLoading
                     ? const SizedBox(
                         height: 20,
@@ -284,14 +282,8 @@ class _BookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return ClayCard(
       margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -300,13 +292,15 @@ class _BookingCard extends StatelessWidget {
             trailing: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: isConfirmed ? AppColors.bg : AppColors.badTint,
-                borderRadius: BorderRadius.circular(12),
+                color: isConfirmed
+                    ? ClayColors.primarySoft
+                    : ClayColors.badTint,
+                borderRadius: BorderRadius.circular(ClayRadii.pill),
               ),
               child: Text(
                 booking.status.name.toUpperCase(),
                 style: TextStyle(
-                  color: isConfirmed ? AppColors.primary : AppColors.bad,
+                  color: isConfirmed ? ClayColors.primary : ClayColors.bad,
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
                 ),
@@ -324,7 +318,7 @@ class _BookingCard extends StatelessWidget {
                 : hasStarted
                 ? 'Trip has started. Cancellation is no longer available.'
                 : 'Cancel before the departure time to release your spot.',
-            style: const TextStyle(color: AppColors.muted, fontSize: 13),
+            style: const TextStyle(color: ClayColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -333,24 +327,18 @@ class _BookingCard extends StatelessWidget {
             runSpacing: 8,
             children: [
               if (isConfirmed && !hasStarted && !hasEnded)
-                OutlinedButton.icon(
+                ClayButton(
                   onPressed: onViewETicket,
-                  icon: const Icon(Icons.qr_code, size: 18),
-                  label: const Text('View E-Ticket'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
-                  ),
+                  variant: ClayButtonVariant.outline,
+                  height: 44,
+                  child: const Text('View E-Ticket'),
                 ),
               if (onCancel != null)
-                OutlinedButton.icon(
+                ClayButton(
                   onPressed: onCancel,
-                  icon: const Icon(Icons.cancel_outlined, size: 18),
-                  label: const Text('Cancel'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.bad,
-                    side: const BorderSide(color: AppColors.bad),
-                  ),
+                  variant: ClayButtonVariant.danger,
+                  height: 44,
+                  child: const Text('Cancel'),
                 ),
             ],
           ),
@@ -365,7 +353,7 @@ class _BookingCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.muted)),
+          Text(label, style: const TextStyle(color: ClayColors.muted)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -376,7 +364,7 @@ class _BookingCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w600,
-                color: AppColors.text,
+                color: ClayColors.text,
               ),
             ),
           ),

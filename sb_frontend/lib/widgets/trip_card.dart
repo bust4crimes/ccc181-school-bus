@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 import '../models/trip.dart';
 import '../theme/app_theme.dart';
+import '../theme/clay_theme.dart';
+import '../widgets/clay_widgets.dart';
 import 'trip_header.dart';
 
 class TripCard extends StatelessWidget {
   final Trip trip;
   final VoidCallback onBook;
 
-  const TripCard({
-    super.key,
-    required this.trip,
-    required this.onBook,
-  });
+  const TripCard({super.key, required this.trip, required this.onBook});
 
   @override
   Widget build(BuildContext context) {
@@ -19,62 +17,43 @@ class TripCard extends StatelessWidget {
     final statusLabel = trip.hasEnded
         ? 'TRIP ENDED'
         : trip.isFull
-            ? 'FULLY BOOKED'
-            : trip.hasStarted
-                ? 'IN PROGRESS'
-                : 'AVAILABLE';
+        ? 'FULLY BOOKED'
+        : trip.hasStarted
+        ? 'IN PROGRESS'
+        : 'AVAILABLE';
     final statusColor = trip.hasEnded || trip.isFull
         ? AppColors.bad
         : trip.hasStarted
-            ? AppColors.primary
-            : AppColors.ok;
+        ? AppColors.primary
+        : AppColors.ok;
     final statusTint = trip.hasEnded || trip.isFull
         ? AppColors.badTint
-        : AppColors.bg;
-    final statusBorder = trip.hasEnded || trip.isFull
-        ? AppColors.bad
-        : AppColors.border;
+        : ClayColors.primarySoft;
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    return ClayCard(
+      margin: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TripHeader(
             trip: trip,
             emphasizeDeparture: true,
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: statusTint,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: statusBorder),
-              ),
-              child: Text(
-                statusLabel,
-                style: TextStyle(
-                  color: statusColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
-              ),
+            trailing: ClayBadge(
+              label: statusLabel,
+              color: statusColor,
+              backgroundColor: statusTint,
             ),
           ),
           const SizedBox(height: 16),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(ClayRadii.control),
             child: LinearProgressIndicator(
               value: progress,
               backgroundColor: AppColors.border,
               valueColor: AlwaysStoppedAnimation<Color>(
-                trip.isFull ? AppColors.bad : AppColors.primary,
+                trip.isFull ? AppColors.bad : ClayColors.primary,
               ),
-              minHeight: 6,
+              minHeight: 8,
             ),
           ),
           const SizedBox(height: 10),
@@ -96,7 +75,7 @@ class TripCard extends StatelessWidget {
                     ? '0 spots available'
                     : '${trip.spotsLeft} spots available',
                 style: TextStyle(
-                  color: trip.isFull ? AppColors.bad : AppColors.primary,
+                  color: trip.isFull ? AppColors.bad : ClayColors.primary,
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -107,23 +86,24 @@ class TripCard extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             height: 48,
-            child: ElevatedButton(
+            child: ClayButton(
               onPressed: trip.isFull || trip.hasStarted || trip.hasEnded
                   ? null
                   : onBook,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                disabledBackgroundColor: AppColors.muted.withValues(alpha: 0.2),
-              ),
+              variant: ClayButtonVariant.primary,
+              height: 48,
               child: Text(
                 trip.hasEnded
                     ? 'Trip Ended'
                     : trip.isFull
-                        ? 'Fully Booked'
-                        : trip.hasStarted
-                            ? 'Trip Started'
-                            : 'Book Trip',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ? 'Fully Booked'
+                    : trip.hasStarted
+                    ? 'Trip Started'
+                    : 'Book Trip',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

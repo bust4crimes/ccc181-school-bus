@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../data/booking_store.dart';
 import '../../models/booking.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/clay_theme.dart';
+import '../../widgets/clay_widgets.dart';
 import '../../widgets/offline_notice_card.dart';
 import '../../widgets/trip_header.dart';
 import '../../widgets/bus_loading_overlay.dart';
@@ -51,13 +52,12 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
         ),
         actions: [
           if (bookings.isNotEmpty)
-            TextButton.icon(
+            ClayButton(
               onPressed: () => _clearHistory(store),
-              icon: const Icon(Icons.delete_sweep, size: 20),
-              label: const Text('Clear History'),
-              style: TextButton.styleFrom(foregroundColor: AppColors.bad),
+              variant: ClayButtonVariant.outline,
+              height: 36,
+              child: const Text('Clear History'),
             ),
-          const SizedBox(width: 8),
         ],
       ),
       body: bookings.isEmpty
@@ -93,6 +93,7 @@ class _EmptyHistory extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (store.errorMessage != null && store.offlineError) ...[
@@ -107,14 +108,14 @@ class _EmptyHistory extends StatelessWidget {
               width: 88,
               height: 88,
               decoration: const BoxDecoration(
-                color: AppColors.maroonTint,
+                color: ClayColors.maroonTint,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
               child: const Icon(
                 Icons.history,
                 size: 40,
-                color: AppColors.muted,
+                color: ClayColors.muted,
               ),
             ),
             const SizedBox(height: 16),
@@ -123,14 +124,14 @@ class _EmptyHistory extends StatelessWidget {
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
-                color: AppColors.text,
+                color: ClayColors.text,
               ),
             ),
             const SizedBox(height: 8),
             const Text(
-              'Trips that have ended will appear here.',
+              'Trips that have ended and cancelled will appear here.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted),
+              style: TextStyle(color: ClayColors.muted),
             ),
           ],
         ),
@@ -147,14 +148,8 @@ class _HistoryBookingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return ClayCard(
       margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -165,15 +160,14 @@ class _HistoryBookingCard extends StatelessWidget {
                   horizontal: 10,
                   vertical: 4,
                 ),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
+                decoration: const BoxDecoration(
+                  color: ClayColors.maroonTint,
+                  borderRadius: BorderRadius.all(Radius.circular(999)),
                 ),
                 child: const Text(
                   'ENDED',
                   style: TextStyle(
-                    color: AppColors.muted,
+                    color: ClayColors.muted,
                     fontWeight: FontWeight.bold,
                     fontSize: 11,
                     letterSpacing: 0.5,
@@ -185,7 +179,7 @@ class _HistoryBookingCard extends StatelessWidget {
                 key: Key('dismiss-history-${booking.reference}'),
                 onPressed: onDismiss,
                 icon: const Icon(Icons.close, size: 18),
-                color: AppColors.muted,
+                color: ClayColors.muted,
                 tooltip: 'Hide from history',
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
@@ -202,7 +196,7 @@ class _HistoryBookingCard extends StatelessWidget {
           const SizedBox(height: 16),
           const Text(
             'This trip has ended.',
-            style: TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: ClayColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -216,7 +210,10 @@ class _HistoryBookingCard extends StatelessWidget {
                 label: const Text('View E-Ticket'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                 ),
               ),
               OutlinedButton.icon(
@@ -225,7 +222,10 @@ class _HistoryBookingCard extends StatelessWidget {
                 label: const Text('Cancel'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                 ),
               ),
             ],
@@ -241,7 +241,7 @@ class _HistoryBookingCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.muted)),
+          Text(label, style: const TextStyle(color: ClayColors.muted)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -252,7 +252,7 @@ class _HistoryBookingCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w600,
-                color: AppColors.text,
+                color: ClayColors.text,
               ),
             ),
           ),

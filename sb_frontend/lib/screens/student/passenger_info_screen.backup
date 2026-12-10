@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../data/booking_store.dart';
+import '../../models/trip.dart';
+import '../../theme/clay_theme.dart';
+import '../../widgets/clay_widgets.dart';
+import '../../widgets/trip_header.dart';
+
+class PassengerInfoScreen extends StatefulWidget {
+  final Trip trip;
+
+  const PassengerInfoScreen({super.key, required this.trip});
+
+  @override
+  State<PassengerInfoScreen> createState() => _PassengerInfoScreenState();
+}
+
+class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
+  late final TextEditingController nameController;
+  late final TextEditingController idController;
+
+  @override
+  void initState() {
+    super.initState();
+    nameController = TextEditingController();
+    idController = TextEditingController();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Always pre-fill from the currently logged-in student session so the
+    // passenger details follow the active account and never use fallback
+    // values.
+    final store = Provider.of<BookingStore>(context);
+    nameController.text = store.studentName ?? '';
+    idController.text = store.studentId ?? '';
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    idController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // final store = Provider.of<BookingStore>(context); // unused, removed
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Passenger Information')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'One trip. One reserved spot.',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: ClayColors.text,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ClayCard(child: TripHeader(trip: widget.trip)),
+            const SizedBox(height: 24),
+            const Text(
+              'Student Details',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: ClayColors.text,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ClayContainer(
+              color: ClayColors.fieldFill,
+              borderRadius: ClayRadii.control,
+              boxShadow: [ClayShadows.cardShadow],
+              child: TextField(
+                key: const Key('passenger_info_name'),
+                controller: nameController,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Student Name',
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ClayContainer(
+              color: ClayColors.fieldFill,
+              borderRadius: ClayRadii.control,
+              boxShadow: [ClayShadows.cardShadow],
+              child: TextField(
+                key: const Key('passenger_info_id'),
+                controller: idController,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Student ID',
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'These details come from your logged-in student account. Please double-check before confirming.',
+              style: TextStyle(
+                color: ClayColors.muted,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

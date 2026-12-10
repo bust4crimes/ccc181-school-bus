@@ -15,6 +15,7 @@ import 'package:sb_frontend/screens/student/passenger_info_screen.dart';
 import 'package:sb_frontend/screens/student_main_scaffold.dart';
 import 'package:sb_frontend/services/api_client.dart';
 import 'package:sb_frontend/widgets/bus_loading_screen.dart';
+import 'package:sb_frontend/widgets/clay_widgets.dart';
 import 'package:sb_frontend/widgets/trip_card.dart';
 
 const String _sg = 'MSU-TCTO Sanga-Sanga';
@@ -318,8 +319,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
-    expect(find.widgetWithText(ElevatedButton, 'Book a Trip'), findsOneWidget);
-    expect(find.widgetWithText(ElevatedButton, 'Log In'), findsOneWidget);
+    expect(find.widgetWithText(ClayButton, 'Book a Trip'), findsOneWidget);
+    expect(find.widgetWithText(ClayButton, 'Log In'), findsOneWidget);
     expect(find.text('Student Log In'), findsNothing);
     expect(store.isLoggedIn, isFalse);
   });
@@ -379,7 +380,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.widgetWithText(ElevatedButton, 'Log In'),
+          matching: find.widgetWithText(ClayButton, 'Log In'),
         ),
       );
       await tester.pumpAndSettle();
@@ -397,7 +398,7 @@ void main() {
         find.byKey(const Key('student_login_id')),
         '24-68943',
       );
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
       await tester.pumpAndSettle();
 
       expect(store.isLoggedIn, isTrue);
@@ -434,7 +435,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
-          matching: find.widgetWithText(ElevatedButton, 'Log In'),
+          matching: find.widgetWithText(ClayButton, 'Log In'),
         ),
       );
       await tester.pumpAndSettle();
@@ -451,7 +452,7 @@ void main() {
         find.byKey(const Key('student_login_id')),
         '24-68943',
       );
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
       await tester.pumpAndSettle();
 
       expect(store.isLoggedIn, isTrue);
@@ -504,9 +505,9 @@ void main() {
     // navigation now; the home action row only exposes the primary action and
     // the compact browse entry.
     expect(find.text('My E-Ticket'), findsNothing);
-    expect(find.widgetWithText(OutlinedButton, 'My E-Ticket'), findsNothing);
+    expect(find.widgetWithText(ClayButton, 'My E-Ticket'), findsNothing);
     expect(
-      find.widgetWithText(OutlinedButton, 'Browse Trip Schedules'),
+      find.widgetWithText(ClayButton, 'Browse Trip Schedules'),
       findsOneWidget,
     );
   });
@@ -523,11 +524,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(
-        find.descendant(
-          of: find.byType(BottomNavigationBar),
-          matching: find.text('E-Ticket'),
-        ),
-      );
+      find.descendant(
+        of: find.byType(BottomNavigationBar),
+        matching: find.text('E-Ticket'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     // The E-Ticket tab is now showing its empty state.
@@ -549,7 +550,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Your campus.\nYour ride.'), findsOneWidget);
-    expect(find.widgetWithText(ElevatedButton, 'Log In'), findsOneWidget);
+    expect(find.widgetWithText(ClayButton, 'Log In'), findsOneWidget);
     expect(find.text('Student Log In'), findsNothing);
     expect(find.text('Staff Scanner Access'), findsNothing);
   });
@@ -564,7 +565,7 @@ void main() {
     await tester.pumpWidget(_wrapApp(store));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Book a Trip'));
+    await tester.tap(find.widgetWithText(ClayButton, 'Book a Trip'));
     await tester.pumpAndSettle();
 
     expect(find.text('Log in first'), findsOneWidget);
@@ -575,17 +576,17 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.widgetWithText(ElevatedButton, 'Log In'),
+        matching: find.widgetWithText(ClayButton, 'Log In'),
       ),
       findsOneWidget,
     );
 
     await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.widgetWithText(ElevatedButton, 'Log In'),
-        ),
-      );
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(ClayButton, 'Log In'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byType(TextFormField), findsNWidgets(3));
@@ -606,7 +607,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Log in.
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('student_login_first_name')),
@@ -620,7 +621,7 @@ void main() {
         find.byKey(const Key('student_login_id')),
         '24-68943',
       );
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
       await tester.pumpAndSettle();
 
       expect(find.text('Budi B. Santoso'), findsWidgets);
@@ -628,15 +629,15 @@ void main() {
       expect(find.text('Log Out'), findsOneWidget);
 
       // Booking should now be allowed.
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Book a Trip'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Book a Trip'));
       await tester.pumpAndSettle();
       expect(find.text('Available Trips'), findsOneWidget);
 
       await tester.ensureVisible(
-        find.widgetWithText(ElevatedButton, 'Book Trip').first,
+        find.widgetWithText(ClayButton, 'Book Trip').first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Book Trip').first);
+      await tester.tap(find.widgetWithText(ClayButton, 'Book Trip').first);
       await tester.pumpAndSettle();
       expect(find.text('Passenger Information'), findsOneWidget);
 
@@ -652,10 +653,10 @@ void main() {
       expect(passengerIdField.controller?.text, '24-68943');
 
       await tester.ensureVisible(
-        find.widgetWithText(ElevatedButton, 'Confirm Booking'),
+        find.widgetWithText(ClayButton, 'Confirm Booking'),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm Booking'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Confirm Booking'));
       await tester.pumpAndSettle();
       expect(find.text('Booking Confirmation'), findsOneWidget);
 
@@ -904,7 +905,8 @@ void main() {
       await pumpTripCard(tester, trip());
 
       expect(find.text('M1 · Morning'), findsOneWidget);
-      expect(find.text('Tue, Dec 1, 2026 · 8:00 AM – 8:30 AM'), findsOneWidget);
+      expect(find.text('Tue, Dec 1, 2026'), findsOneWidget);
+      expect(find.text('8:00 AM – 8:30 AM'), findsOneWidget);
       expect(find.text('MSU-TCTO Sanga-Sanga'), findsOneWidget);
       expect(find.text('MSU-ILS Tubig Mampallam'), findsOneWidget);
       expect(find.text('18 / 30 booked'), findsOneWidget);
@@ -914,19 +916,24 @@ void main() {
   );
 
   testWidgets(
-    'TripCard schedule headline is never ellipsized at phone width',
+    'TripCard stacks date above the time window without ellipsizing',
     (WidgetTester tester) async {
       await pumpTripCard(tester, trip());
 
-      // `find.text` matches the Text data even when it is visually clipped, so
-      // check the rendered paragraph directly: an ellipsized/clamped headline
-      // reports didExceedMaxLines == true.
-      final headline = tester.renderObject<RenderParagraph>(
-        find.text('Tue, Dec 1, 2026 · 8:00 AM – 8:30 AM'),
+      // The date and the window are separate lines. `find.text` matches the
+      // Text data even when it is visually clipped, so check the rendered
+      // paragraph directly: an ellipsized/clamped window reports
+      // didExceedMaxLines == true.
+      final window = tester.renderObject<RenderParagraph>(
+        find.text('8:00 AM – 8:30 AM'),
       );
-      expect(headline.didExceedMaxLines, isFalse);
+      expect(window.didExceedMaxLines, isFalse);
 
-      // Both meta badges remain visible alongside the full date/time.
+      final dateTop = tester.getTopLeft(find.text('Tue, Dec 1, 2026')).dy;
+      final windowTop = tester.getTopLeft(find.text('8:00 AM – 8:30 AM')).dy;
+      expect(windowTop, greaterThan(dateTop));
+
+      // Both meta badges remain visible alongside the stacked date/time.
       expect(find.text('M1 · Morning'), findsOneWidget);
       expect(find.text('AVAILABLE'), findsOneWidget);
     },
@@ -952,7 +959,8 @@ void main() {
 
     expect(find.text('A6 · Afternoon'), findsOneWidget);
     // A6 is the 15-minute trip: 17:15-17:30.
-    expect(find.text('Tue, Dec 1, 2026 · 5:15 PM – 5:30 PM'), findsOneWidget);
+    expect(find.text('Tue, Dec 1, 2026'), findsOneWidget);
+    expect(find.text('5:15 PM – 5:30 PM'), findsOneWidget);
     expect(find.text('FULLY BOOKED'), findsOneWidget);
     expect(find.text('Fully Booked'), findsOneWidget);
   });
@@ -1261,8 +1269,8 @@ void main() {
     expect(find.text('TRIP ENDED'), findsOneWidget);
     expect(find.text('Trip Ended'), findsOneWidget);
 
-    final button = tester.widget<ElevatedButton>(
-      find.widgetWithText(ElevatedButton, 'Trip Ended'),
+    final button = tester.widget<ClayButton>(
+      find.widgetWithText(ClayButton, 'Trip Ended'),
     );
     expect(button.onPressed, isNull);
   });
@@ -1368,7 +1376,7 @@ void main() {
       find.byKey(const Key('student_login_id')),
       '25-12345',
     );
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+    await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
     await tester.pumpAndSettle();
 
     final nameField = tester.widget<TextField>(
@@ -1393,7 +1401,7 @@ void main() {
       await tester.pumpWidget(_wrapApp(store));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('student_login_first_name')),
@@ -1407,7 +1415,7 @@ void main() {
         find.byKey(const Key('student_login_id')),
         '19-1786',
       );
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+      await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
       await tester.pumpAndSettle();
 
       expect(find.text('Invalid ID number'), findsOneWidget);
@@ -1425,7 +1433,7 @@ void main() {
 
     await tester.pumpWidget(_wrapApp(store));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+    await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
     await tester.pumpAndSettle();
 
     final idFinder = find.byKey(const Key('student_login_id'));
@@ -1456,7 +1464,7 @@ void main() {
       find.byKey(const Key('student_login_last_name')),
       'B. Santoso',
     );
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Log In'));
+    await tester.tap(find.widgetWithText(ClayButton, 'Log In'));
     await tester.pumpAndSettle();
 
     expect(find.text('Invalid ID number'), findsOneWidget);

@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../data/booking_store.dart';
 import '../theme/app_theme.dart';
+import '../theme/clay_theme.dart';
 import '../widgets/login_gate.dart';
 import '../widgets/bus_loading_overlay.dart';
+import '../widgets/clay_widgets.dart';
 import 'student/booking_history_screen.dart';
 import 'student/home_screen.dart';
 import 'student/my_booking_screen.dart';
@@ -102,8 +104,15 @@ class _StudentMainScaffoldState extends State<StudentMainScaffold> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Icon(Icons.directions_bus, color: AppColors.primary),
-            const SizedBox(width: 8),
+            const ClayIconTile(
+              size: 36,
+              child: Icon(
+                Icons.directions_bus,
+                color: ClayColors.primary,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
             const Text(
               'School Bus',
               style: TextStyle(
@@ -123,10 +132,11 @@ class _StudentMainScaffoldState extends State<StudentMainScaffold> {
                   minimumSize: const Size(0, 36),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   visualDensity: VisualDensity.compact,
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary),
+                  foregroundColor: ClayColors.primary,
+                  backgroundColor: ClayColors.primarySoft,
+                  side: BorderSide.none,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(ClayRadii.pill),
                   ),
                 ),
                 child: const Text(
@@ -136,19 +146,15 @@ class _StudentMainScaffoldState extends State<StudentMainScaffold> {
               ),
             ),
           Center(
-            child: Container(
-              margin: const EdgeInsets.only(right: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text(
-                'STUDENT',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: ClayBadge(
+                label: 'STUDENT',
+                color: ClayColors.primary,
+                backgroundColor: ClayColors.primarySoft,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
                 ),
               ),
             ),
@@ -156,28 +162,44 @@ class _StudentMainScaffoldState extends State<StudentMainScaffold> {
         ],
       ),
       body: screens[_currentIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: _selectTab,
-        selectedItemColor: AppColors.primary,
-        unselectedItemColor: AppColors.muted,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'Home',
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: ClayContainer(
+            borderRadius: ClayRadii.button,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            color: ClayColors.cardFill,
+            gradient: ClayGradients.card,
+            boxShadow: [],
+            addBorder: true,
+            child: BottomNavigationBar(
+              currentIndex: _currentIndex,
+              onTap: _selectTab,
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              selectedItemColor: ClayColors.primary,
+              unselectedItemColor: AppColors.muted,
+              items: const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home_outlined),
+                  activeIcon: Icon(Icons.home),
+                  label: 'Home',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.bookmark_outline),
+                  activeIcon: Icon(Icons.bookmark),
+                  label: 'My Booking',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.qr_code_outlined),
+                  activeIcon: Icon(Icons.qr_code),
+                  label: 'E-Ticket',
+                ),
+              ],
+            ),
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.bookmark_outline),
-            activeIcon: Icon(Icons.bookmark),
-            label: 'My Booking',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.qr_code_outlined),
-            activeIcon: Icon(Icons.qr_code),
-            label: 'E-Ticket',
-          ),
-        ],
+        ),
       ),
     );
   }

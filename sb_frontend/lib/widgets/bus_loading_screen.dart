@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/clay_theme.dart';
+import '../widgets/clay_widgets.dart';
 
 /// Full-screen bus animation with a hand-drawn bus driving along a road.
 ///
@@ -67,13 +69,7 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFF7FB), AppColors.bg],
-          ),
-        ),
+        decoration: const BoxDecoration(color: ClayColors.blush),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -84,28 +80,23 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.badge != null) ...[
-                      _Badge(label: widget.badge!),
+                      ClayBadge(
+                        label: widget.badge!,
+                        color: ClayColors.primary,
+                        backgroundColor: ClayColors.primarySoft,
+                      ),
                       const SizedBox(height: 16),
                     ],
                     Text(
                       widget.title,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                      ),
+                      style: ClayText.heading,
                     ),
                     const SizedBox(height: 6),
                     Text(
                       widget.subtitle,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 15,
-                        height: 1.4,
-                      ),
+                      style: ClayText.subtitle,
                     ),
                     const SizedBox(height: 20),
                     Semantics(
@@ -143,7 +134,7 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
                             widget.message,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              color: AppColors.muted,
+                              color: ClayColors.muted,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -156,32 +147,6 @@ class _BusLoadingScreenState extends State<BusLoadingScreen>
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.primaryDark,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.6,
         ),
       ),
     );

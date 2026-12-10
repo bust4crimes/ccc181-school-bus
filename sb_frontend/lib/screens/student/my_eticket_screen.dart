@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../data/booking_store.dart';
 import '../../models/booking.dart';
-import '../../theme/app_theme.dart';
+import '../../theme/clay_theme.dart';
+import '../../widgets/clay_widgets.dart';
 import '../../widgets/offline_notice_card.dart';
 import '../../widgets/trip_header.dart';
 import 'booking_flow.dart';
@@ -57,10 +58,7 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
       _lastStudentId = id;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        Provider.of<BookingStore>(
-          context,
-          listen: false,
-        ).refreshAllBookings();
+        Provider.of<BookingStore>(context, listen: false).refreshAllBookings();
       });
     }
   }
@@ -127,6 +125,7 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (store.errorMessage != null && store.offlineError) ...[
@@ -141,14 +140,14 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
                 width: 88,
                 height: 88,
                 decoration: const BoxDecoration(
-                  color: AppColors.maroonTint,
+                  color: ClayColors.maroonTint,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
                 child: const Icon(
                   Icons.qr_code_2,
                   size: 40,
-                  color: AppColors.bad,
+                  color: ClayColors.bad,
                 ),
               ),
               const SizedBox(height: 16),
@@ -157,20 +156,22 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.text,
+                  color: ClayColors.text,
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
                 'Book a trip to generate your digital boarding pass.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted),
+                style: TextStyle(color: ClayColors.muted),
               ),
               const SizedBox(height: 24),
-              ElevatedButton(
+              ClayButton(
                 onPressed: () async {
                   await openBookingFlow(context);
                 },
+                variant: ClayButtonVariant.primary,
+                height: 54,
                 child: const Text('Book a Trip'),
               ),
             ],
@@ -193,7 +194,7 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.text,
+                    color: ClayColors.text,
                   ),
                 ),
                 const Spacer(),
@@ -203,14 +204,14 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
                       horizontal: 12,
                       vertical: 6,
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
+                    decoration: const BoxDecoration(
+                      color: ClayColors.primarySoft,
+                      borderRadius: BorderRadius.all(Radius.circular(999)),
                     ),
                     child: Text(
                       '${_currentPage + 1} of ${confirmedBookings.length}',
                       style: const TextStyle(
-                        color: AppColors.primary,
+                        color: ClayColors.primary,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -231,10 +232,7 @@ class _MyETicketScreenState extends State<MyETicketScreen> {
               },
               itemBuilder: (context, index) {
                 final booking = confirmedBookings[index];
-                return _ETicketPage(
-                  booking: booking,
-                  store: store,
-                );
+                return _ETicketPage(booking: booking, store: store);
               },
             ),
           ),
@@ -276,34 +274,27 @@ class _ETicketPage extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.badTint,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.bad),
+                  color: ClayColors.badTint,
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline, color: AppColors.bad),
+                    const Icon(Icons.error_outline, color: ClayColors.bad),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         store.errorMessage!,
-                        style: const TextStyle(color: AppColors.bad),
+                        style: const TextStyle(color: ClayColors.bad),
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.bad),
+                      icon: const Icon(Icons.close, color: ClayColors.bad),
                       onPressed: () => store.clearError(),
                     ),
                   ],
                 ),
               ),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
+          ClayCard(
             child: Column(
               children: [
                 TripHeader(
@@ -314,15 +305,17 @@ class _ETicketPage extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: isConfirmed ? AppColors.bg : AppColors.badTint,
-                      borderRadius: BorderRadius.circular(12),
+                      color: isConfirmed
+                          ? ClayColors.primarySoft
+                          : ClayColors.badTint,
+                      borderRadius: BorderRadius.circular(ClayRadii.pill),
                     ),
                     child: Text(
                       booking.status.name.toUpperCase(),
                       style: TextStyle(
                         color: isConfirmed
-                            ? AppColors.primary
-                            : AppColors.bad,
+                            ? ClayColors.primary
+                            : ClayColors.bad,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       ),
@@ -330,17 +323,27 @@ class _ETicketPage extends StatelessWidget {
                   ),
                 ),
                 const Divider(height: 30),
-                // QR code
+                // QR code inside a clean high-contrast white frame.
                 SizedBox(
                   height: 180,
                   width: 180,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      QrImageView(
-                        data: booking.reference,
-                        version: QrVersions.auto,
-                        size: 180,
+                      Container(
+                        width: 180,
+                        height: 180,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.all(Radius.circular(20)),
+                          boxShadow: [ClayShadows.soft],
+                        ),
+                        alignment: Alignment.center,
+                        child: QrImageView(
+                          data: booking.reference,
+                          version: QrVersions.auto,
+                          size: 158,
+                        ),
                       ),
                       if (!isConfirmed || hasEnded)
                         Container(
@@ -356,7 +359,7 @@ class _ETicketPage extends StatelessWidget {
                                   : 'INVALID\n(${booking.status.name.toUpperCase()})',
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                color: AppColors.bad,
+                                color: ClayColors.bad,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18,
                               ),
@@ -372,7 +375,7 @@ class _ETicketPage extends StatelessWidget {
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
-                    color: AppColors.text,
+                    color: ClayColors.text,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -380,9 +383,10 @@ class _ETicketPage extends StatelessWidget {
                 _infoRow('Student ID', booking.studentId),
                 _infoRow('From', booking.trip.from),
                 _infoRow('To', booking.trip.to),
-                _infoRow(
+                _stackedInfoRow(
                   'Departure',
-                  '${booking.trip.dateLabel} · ${booking.trip.timeLabel}',
+                  booking.trip.dateLabel,
+                  booking.trip.timeLabel,
                 ),
                 const Divider(height: 30),
                 Text(
@@ -398,8 +402,8 @@ class _ETicketPage extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: hasEnded || isUsed || isCancelled
-                        ? AppColors.bad
-                        : AppColors.muted,
+                        ? ClayColors.bad
+                        : ClayColors.muted,
                     fontSize: 13,
                     fontWeight: hasEnded || isUsed || isCancelled
                         ? FontWeight.bold
@@ -410,11 +414,11 @@ class _ETicketPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          ElevatedButton(
+          ClayButton(
             onPressed: () {
               showDialog(
                 context: context,
-                builder: (ctx) => AlertDialog(
+                builder: (ctx) => ClayDialog(
                   title: const Text('Ticket Saved'),
                   content: const Text(
                     'Your E-Ticket has been saved to your device.',
@@ -428,6 +432,8 @@ class _ETicketPage extends StatelessWidget {
                 ),
               );
             },
+            variant: ClayButtonVariant.primary,
+            height: 54,
             child: const Text('Save E-Ticket'),
           ),
           const SizedBox(height: 20),
@@ -442,7 +448,7 @@ class _ETicketPage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: AppColors.muted)),
+          Text(label, style: const TextStyle(color: ClayColors.muted)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -453,8 +459,52 @@ class _ETicketPage extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w600,
-                color: AppColors.text,
+                color: ClayColors.text,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Two-line right-aligned value: [top] (date) above [bottom] (time).
+  Widget _stackedInfoRow(String label, String top, String bottom) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(color: ClayColors.muted)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  top,
+                  textAlign: TextAlign.right,
+                  softWrap: true,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: ClayColors.text,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  bottom,
+                  textAlign: TextAlign.right,
+                  softWrap: true,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: ClayColors.muted,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/clay_theme.dart';
+import '../../widgets/clay_widgets.dart';
 import '../../widgets/bus_loading_overlay.dart';
 
 /// Passwordless student login: First Name + Last Name + ID Number.
@@ -20,7 +22,7 @@ class StudentLoginScreen extends StatefulWidget {
   final String? initialName;
 
   /// When false the screen is being shown as the app's root route (startup
-  /// gate) and must not pop itself on success; the gate rebuilds in place.
+/// gate) and must not pop itself on success; the gate rebuilds in place.
   final bool popOnSuccess;
 
   const StudentLoginScreen({
@@ -135,29 +137,26 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Log in with your First Name, Last Name, and ID Number to book a trip.',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
-                height: 1.3,
+            const ClayCard(
+              child: Text(
+                'Log in with your First Name, Last Name, and ID Number to book a trip.',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: ClayColors.text,
+                  height: 1.3,
+                ),
               ),
             ),
             const SizedBox(height: 8),
             if (widget.message != null && widget.message!.isNotEmpty)
-              Container(
-                width: double.infinity,
+              ClayCard(
+                margin: EdgeInsets.zero,
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
-                ),
                 child: Text(
                   widget.message!,
                   style: const TextStyle(
-                    color: AppColors.text,
+                    color: ClayColors.text,
                     fontSize: 13,
                     height: 1.4,
                   ),
@@ -172,9 +171,35 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                   TextFormField(
                     key: const Key('student_login_first_name'),
                     controller: _firstNameController,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'First Name',
-                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: ClayColors.fieldFill,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.2,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.2,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.75,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
                     ),
                     textCapitalization: TextCapitalization.words,
                     autofillHints: const [AutofillHints.givenName],
@@ -185,9 +210,35 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                   TextFormField(
                     key: const Key('student_login_last_name'),
                     controller: _lastNameController,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Last Name',
-                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: ClayColors.fieldFill,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.2,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.2,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.75,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
                     ),
                     textCapitalization: TextCapitalization.words,
                     autofillHints: const [AutofillHints.familyName],
@@ -198,13 +249,40 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                   TextFormField(
                     key: const Key('student_login_id'),
                     controller: _idController,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'ID Number',
-                      border: OutlineInputBorder(),
+                      filled: true,
+                      fillColor: ClayColors.fieldFill,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.2,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.2,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(ClayRadii.control),
+                        borderSide: BorderSide(
+                          color: Color(0x4D4A2A3B),
+                          width: 1.75,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
                     ),
                     textCapitalization: TextCapitalization.characters,
                     autocorrect: false,
                     textInputAction: TextInputAction.done,
+                    // Auto-dash formatter: XX-XXXXX format
                     inputFormatters: [_StudentIdInputFormatter()],
                     validator: _validateStudentId,
                     onFieldSubmitted: (_) => _submit(),
@@ -222,8 +300,10 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                   const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton(
+                    child: ClayButton(
                       onPressed: _submitting ? null : _submit,
+                      variant: ClayButtonVariant.primary,
+                      height: 54,
                       child: _submitting
                           ? const SizedBox(
                               height: 20,
@@ -258,11 +338,9 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
   }
 }
 
-/// Inserts the student ID dash as soon as the first two digits are typed.
-///
-/// Malformed input (letters, extra dashes, etc.) is deliberately left in the
-/// field so [StudentLoginScreen]'s validator can show "Invalid ID number"
-/// instead of silently repairing the value.
+/// Formats ID Number input as XX-XXXXX (2 digits, dash, 5 digits).
+/// Strips non-digits, inserts dash after 2nd digit, caps at 7 digits total.
+/// Allows smooth backspacing past the -.
 class _StudentIdInputFormatter extends TextInputFormatter {
   static final RegExp _nonDigit = RegExp(r'[^\d]');
 
@@ -284,9 +362,11 @@ class _StudentIdInputFormatter extends TextInputFormatter {
     }
 
     final formatted = '${text.substring(0, 2)}-${text.substring(2)}';
+    // Cap at 7 digits total (XX-XXXXX)
+    final cappedText = formatted;
     return TextEditingValue(
-      text: formatted,
-      selection: TextSelection.collapsed(offset: formatted.length),
+      text: cappedText,
+      selection: TextSelection.collapsed(offset: cappedText.length),
     );
   }
 }

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
 import '../../models/trip.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/clay_theme.dart';
+import '../../widgets/clay_widgets.dart';
 import '../../widgets/offline_notice_card.dart';
 import '../../widgets/trip_card.dart';
 import '../../widgets/login_gate.dart';
-import '../../theme/app_theme.dart';
 import 'passenger_info_screen.dart';
 
 class AvailableTripsScreen extends StatefulWidget {
@@ -118,14 +120,10 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
                   onRetry: store.isLoading ? null : () => store.loadTrips(),
                 )
               else
-                Container(
+                ClayContainer(
                   margin: const EdgeInsets.only(bottom: 16),
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.badTint,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.bad),
-                  ),
+                  color: AppColors.badTint,
                   child: Row(
                     children: [
                       const Icon(Icons.error_outline, color: AppColors.bad),
@@ -143,18 +141,11 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
                     ],
                   ),
                 ),
-            const Text(
-              'Choose your departure',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: AppColors.text,
-              ),
-            ),
+            const Text('Choose your departure', style: ClayText.headingMedium),
             const SizedBox(height: 6),
             const Text(
               'Every trip has 30 booking spots. Trips run Monday to Friday only.',
-              style: TextStyle(fontSize: 14, color: AppColors.muted),
+              style: ClayText.subtitle,
             ),
             const SizedBox(height: 16),
             _buildDateSelector(store, selected),
@@ -172,7 +163,7 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
                   child: Text(
                     'No trips scheduled for ${Trip.formatDateLabel(selected)}.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.muted),
+                    style: const TextStyle(color: ClayColors.muted),
                   ),
                 ),
               )
@@ -193,17 +184,11 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
                 ),
             ],
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Text(
+            const ClayCard(
+              child: Text(
                 'Bookings reserve a spot only. No seat selection is required.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted, fontSize: 13),
+                style: TextStyle(color: ClayColors.muted, fontSize: 13),
               ),
             ),
           ],
@@ -223,13 +208,13 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _quickChip(
+        ClayChip(
           key: const Key('date-today'),
           label: 'Today',
           selected: selected == today,
           onTap: () => store.selectDate(today),
         ),
-        _quickChip(
+        ClayChip(
           key: const Key('date-tomorrow'),
           label: 'Tomorrow',
           selected: selected == tomorrow,
@@ -239,11 +224,14 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
           key: const Key('pick-date-button'),
           onPressed: () => _pickDate(store),
           style: OutlinedButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: AppColors.text,
-            side: const BorderSide(color: AppColors.border),
+            backgroundColor: ClayColors.surface,
+            foregroundColor: ClayColors.primary,
+            side: BorderSide.none,
             minimumSize: const Size(0, 40),
             padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(ClayRadii.button),
+            ),
           ),
           icon: const Icon(Icons.calendar_month, size: 18),
           label: Text(Trip.formatDateShort(selected)),
@@ -252,26 +240,31 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
     );
   }
 
-  Widget _quickChip({
-    required Key key,
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return OutlinedButton(
-      key: key,
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        backgroundColor: selected ? AppColors.primary : Colors.white,
-        foregroundColor: selected ? Colors.white : AppColors.primary,
-        side: BorderSide(
-          color: selected ? AppColors.primary : AppColors.border,
-        ),
-        minimumSize: const Size(0, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-      ),
-      child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+  /// All / Morning / Afternoon filter chips over the selected date's trips.
+  Widget _buildShiftFilter(BookingStore store) {
+    return Wrap(
+      spacing: 8,
+      children: [
+        for (final filter in TripShiftFilter.values)
+          ClayChip(
+            key: Key('shift-filter-${filter.name}'),
+            label: _shiftLabel(filter),
+            selected: store.shiftFilter == filter,
+            onTap: () => store.setShiftFilter(filter),
+          ),
+      ],
     );
+  }
+
+  String _shiftLabel(TripShiftFilter filter) {
+    switch (filter) {
+      case TripShiftFilter.all:
+        return 'All';
+      case TripShiftFilter.morning:
+        return 'Morning';
+      case TripShiftFilter.afternoon:
+        return 'Afternoon';
+    }
   }
 
   /// Compact route filter row alongside the shift filter chips. `null` means
@@ -300,55 +293,26 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
       spacing: 8,
       runSpacing: 8,
       children: [
-        ChoiceChip(
+        ClayChip(
           key: const Key('route-filter-all'),
-          label: const Text('All Routes'),
+          label: 'All Routes',
           selected: _selectedRoute == null,
-          onSelected: (_) => setState(() => _selectedRoute = null),
+          onTap: () => setState(() => _selectedRoute = null),
         ),
-        ChoiceChip(
+        ClayChip(
           key: const Key('route-filter-sanga-sanga'),
-          label: const Text('Sanga-Sanga → Tubig Mampallam'),
+          label: 'Sanga-Sanga → Tubig Mampallam',
           selected: _selectedRoute == _routeFilterOptions[1],
-          onSelected: (_) =>
-              setState(() => _selectedRoute = _routeFilterOptions[1]),
+          onTap: () => setState(() => _selectedRoute = _routeFilterOptions[1]),
         ),
-        ChoiceChip(
+        ClayChip(
           key: const Key('route-filter-tubig-mampallam'),
-          label: const Text('Tubig Mampallam → Sanga-Sanga'),
+          label: 'Tubig Mampallam → Sanga-Sanga',
           selected: _selectedRoute == _routeFilterOptions[2],
-          onSelected: (_) =>
-              setState(() => _selectedRoute = _routeFilterOptions[2]),
+          onTap: () => setState(() => _selectedRoute = _routeFilterOptions[2]),
         ),
       ],
     );
-  }
-
-  /// All / Morning / Afternoon filter chips over the selected date's trips.
-  Widget _buildShiftFilter(BookingStore store) {
-    return Wrap(
-      spacing: 8,
-      children: [
-        for (final filter in TripShiftFilter.values)
-          ChoiceChip(
-            key: Key('shift-filter-${filter.name}'),
-            label: Text(_shiftLabel(filter)),
-            selected: store.shiftFilter == filter,
-            onSelected: (_) => store.setShiftFilter(filter),
-          ),
-      ],
-    );
-  }
-
-  String _shiftLabel(TripShiftFilter filter) {
-    switch (filter) {
-      case TripShiftFilter.all:
-        return 'All';
-      case TripShiftFilter.morning:
-        return 'Morning';
-      case TripShiftFilter.afternoon:
-        return 'Afternoon';
-    }
   }
 
   /// One Morning or Afternoon category: a heading plus its trip cards.
@@ -365,7 +329,7 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: AppColors.primary),
+              Icon(icon, size: 18, color: ClayColors.primary),
               const SizedBox(width: 8),
               Text(
                 title,
@@ -373,13 +337,13 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.text,
+                  color: ClayColors.text,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 '${trips.length}',
-                style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                style: const TextStyle(fontSize: 13, color: ClayColors.muted),
               ),
             ],
           ),
@@ -387,10 +351,7 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
         ...trips.map(
           (trip) => Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: TripCard(
-              trip: trip,
-              onBook: () => _bookTrip(trip),
-            ),
+            child: TripCard(trip: trip, onBook: () => _bookTrip(trip)),
           ),
         ),
       ],
@@ -399,30 +360,24 @@ class _AvailableTripsScreenState extends State<AvailableTripsScreen> {
 
   /// Friendly no-service state for a weekend date (Sat/Sun).
   Widget _buildWeekendNotice(BookingStore store) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    return ClayCard(
       child: Column(
         children: [
-          const Icon(Icons.event_busy, color: AppColors.muted, size: 40),
+          const Icon(Icons.event_busy, color: ClayColors.muted, size: 40),
           const SizedBox(height: 12),
           const Text(
             'No bus trips on weekends',
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,
-              color: AppColors.text,
+              color: ClayColors.text,
             ),
           ),
           const SizedBox(height: 6),
           const Text(
             'The bus runs Monday to Friday only. Please pick a weekday.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted, fontSize: 13),
+            style: TextStyle(color: ClayColors.muted, fontSize: 13),
           ),
           const SizedBox(height: 12),
           OutlinedButton(

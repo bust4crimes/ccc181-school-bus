@@ -63,7 +63,7 @@ class BookingOut {
     final idVal = json['id'] ?? json['booking_id'] ?? json['bookingId'] ?? 0;
     final id = idVal is int ? idVal : int.tryParse(idVal.toString()) ?? 0;
 
-    final ref = (json['reference'] ?? json['booking_reference'] ?? json['bookingReference'] ?? '') as String;
+    final ref = (json['reference'] ?? json['booking_reference'] ?? json['bookingReference'] ?? json['booking_code'] ?? json['reference_code'] ?? '') as String;
     final tripId = (json['trip_id'] ?? json['tripId'] ?? '') as String;
     final studentName = (json['student_name'] ?? json['studentName'] ?? '') as String;
     final studentId = (json['student_id'] ?? json['studentId'] ?? '') as String;

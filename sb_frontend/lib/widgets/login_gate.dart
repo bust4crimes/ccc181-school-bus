@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../data/booking_store.dart';
 import '../screens/student/student_login_screen.dart';
-import '../theme/app_theme.dart';
+import '../widgets/clay_widgets.dart';
 
 enum StudentLoginGateResult { loggedIn, browse, cancelled }
 
@@ -34,7 +34,7 @@ Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
 
   final choice = await showDialog<StudentLoginChoice>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => ClayDialog(
       title: const Text('Log in first'),
       content: const Text(
         'Please log in first to book a trip. Use your First Name, Last Name, '
@@ -53,14 +53,11 @@ Future<StudentLoginGateResult> ensureStudentLoggedInForBooking(
                 Navigator.pop(dialogContext, StudentLoginChoice.browse),
             child: const Text('Browse Trips'),
           ),
-        FilledButton(
+        ClayButton(
           key: const Key('login-first-dialog-log-in'),
           onPressed: () =>
               Navigator.pop(dialogContext, StudentLoginChoice.login),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-          ),
+          variant: ClayButtonVariant.primary,
           child: const Text('Log In'),
         ),
       ],
@@ -99,7 +96,7 @@ Future<bool> ensureStudentLoggedIn(
 
   final shouldLogin = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
+    builder: (dialogContext) => ClayDialog(
       title: Text(title),
       content: Text(message),
       actionsAlignment: MainAxisAlignment.center,
@@ -108,13 +105,10 @@ Future<bool> ensureStudentLoggedIn(
           onPressed: () => Navigator.pop(dialogContext, false),
           child: const Text('Not Now'),
         ),
-        FilledButton(
+        ClayButton(
           key: const Key('login-prompt-dialog-log-in'),
           onPressed: () => Navigator.pop(dialogContext, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-          ),
+          variant: ClayButtonVariant.primary,
           child: const Text('Log In'),
         ),
       ],

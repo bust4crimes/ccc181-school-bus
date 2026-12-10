@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'data/booking_store.dart';
 import 'screens/student_main_scaffold.dart';
-import 'theme/app_theme.dart';
+import 'theme/clay_theme.dart';
 import 'widgets/bus_loading_screen.dart';
 import 'widgets/startup_gate.dart';
 
@@ -24,7 +24,7 @@ class SchoolBusApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'School Bus',
-      theme: buildTheme(),
+      theme: buildClayTheme(),
       home: StartupGate(
         // Restore the saved student session while the animated splash is on
         // screen so the Home page never flashes a logged-out state.
