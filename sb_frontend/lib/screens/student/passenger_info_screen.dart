@@ -50,9 +50,11 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
   @override
   Widget build(BuildContext context) {
     final store = Provider.of<BookingStore>(context);
-    final booking = store.current;
-    final studentName = booking?.studentName ?? store.studentName ?? '';
-    final studentId = booking?.studentId ?? store.studentId ?? '';
+    // The confirmation preview belongs to the selected trip and the signed-in
+    // student only. Never read store.current here: it may be a booking from an
+    // earlier trip (and its reference must not be shown before confirmation).
+    final studentName = store.studentName ?? '';
+    final studentId = store.studentId ?? '';
 
     return Scaffold(
       appBar: AppBar(
@@ -84,12 +86,14 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                     style: TextStyle(color: ClayColors.muted),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    booking?.reference ?? '',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: ClayColors.primary,
+                  const Text(
+                    BookingStore.pendingReferenceLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      fontStyle: FontStyle.italic,
+                      color: ClayColors.muted,
                     ),
                   ),
                   const Divider(height: 30),
@@ -131,10 +135,8 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                       ],
                     ),
                   ],
-                  if (booking != null) ...[
-                    const SizedBox(height: 16),
-                    TripHeader(trip: booking.trip),
-                  ],
+                  const SizedBox(height: 16),
+                  TripHeader(trip: widget.trip),
                 ],
               ),
             ),
@@ -158,16 +160,26 @@ class _PassengerInfoScreenState extends State<PassengerInfoScreen> {
                   message: 'Booking your spot...',
                   action: () async {
                     final s = context.read<BookingStore>();
-                    return s.book(widget.trip, studentName, studentId);
+                    // Always book for the active session and selected trip.
+                    return s.book(
+                      widget.trip,
+                      s.studentName ?? '',
+                      s.studentId ?? '',
+                    );
                   },
                 );
                 if (!context.mounted) return;
                 if (result == null) {
-                  // Booking succeeded - navigate to confirmation screen
+                  // Booking succeeded - show the reference returned by the
+                  // create-booking response for this exact trip.
+                  final created = context
+                      .read<BookingStore>()
+                      .lastCreatedBooking;
                   Navigator.pushReplacement(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => BookingConfirmationScreen(),
+                      builder: (context) =>
+                          BookingConfirmationScreen(booking: created),
                     ),
                   );
                 } else {

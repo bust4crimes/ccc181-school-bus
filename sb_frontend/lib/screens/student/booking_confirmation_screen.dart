@@ -1,20 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../data/booking_store.dart';
+import '../../models/booking.dart';
 import '../../theme/clay_theme.dart';
 import '../../widgets/clay_widgets.dart';
 import '../../widgets/trip_header.dart';
 import '../student_main_scaffold.dart';
 
 class BookingConfirmationScreen extends StatelessWidget {
-  const BookingConfirmationScreen({super.key});
+  /// The booking returned by the create-booking response. When omitted (for
+  /// example in tests) the store's most recent created booking is used.
+  final Booking? booking;
+
+  const BookingConfirmationScreen({super.key, this.booking});
 
   @override
   Widget build(BuildContext context) {
     final store = Provider.of<BookingStore>(context);
-    final booking = store.current;
+    final booking = this.booking ?? store.lastCreatedBooking ?? store.current;
     final studentName = booking?.studentName ?? store.studentName ?? '';
     final studentId = booking?.studentId ?? store.studentId ?? '';
+    final reference = booking?.reference ?? '';
+    final hasReference = reference.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -53,11 +60,21 @@ class BookingConfirmationScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    booking?.reference ?? '',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: ClayColors.primary,
+                    hasReference
+                        ? reference
+                        : BookingStore.pendingReferenceLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: hasReference ? 22 : 16,
+                      fontWeight: hasReference
+                          ? FontWeight.bold
+                          : FontWeight.w600,
+                      fontStyle: hasReference
+                          ? FontStyle.normal
+                          : FontStyle.italic,
+                      color: hasReference
+                          ? ClayColors.primary
+                          : ClayColors.muted,
                     ),
                   ),
                   const Divider(height: 30),
@@ -69,11 +86,11 @@ class BookingConfirmationScreen extends StatelessWidget {
                         'Passenger:',
                         style: TextStyle(color: ClayColors.muted),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           studentName,
-                          textAlign: TextAlign.right,
+                          textAlign: TextAlign.left,
                           softWrap: true,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -91,11 +108,11 @@ class BookingConfirmationScreen extends StatelessWidget {
                           'Student ID:',
                           style: TextStyle(color: ClayColors.muted),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             studentId,
-                            textAlign: TextAlign.right,
+                            textAlign: TextAlign.left,
                             softWrap: true,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -146,7 +163,8 @@ class BookingConfirmationScreen extends StatelessWidget {
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => const StudentMainScaffold(initialTab: 0),
+                    builder: (context) =>
+                        const StudentMainScaffold(initialTab: 0),
                   ),
                   (route) => false,
                 );

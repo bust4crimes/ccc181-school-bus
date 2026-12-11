@@ -34,6 +34,10 @@ DateTime nextBookableWeekday(DateTime day) {
 }
 
 class BookingStore extends ChangeNotifier {
+  /// Shown before a booking exists. A booking reference is only assigned by
+  /// the backend when the booking is actually created.
+  static const String pendingReferenceLabel = 'Assigned upon confirmation';
+
   /// Strict student ID format: exactly two digits, a dash, and five digits
   /// (e.g. 24-68943). Enforced after trimming outer whitespace.
   static final RegExp studentIdPattern = RegExp(r'^\d{2}-\d{5}$');
@@ -51,8 +55,18 @@ class BookingStore extends ChangeNotifier {
 
   final List<Trip> trips = [];
   Booking? current;
+
+  /// The booking returned by the most recent successful create-booking call.
+  /// The confirmation screen uses this snapshot so a background refresh can
+  /// never replace it with an older booking.
+  Booking? lastCreatedBooking;
+
   /// All bookings for the current student, ordered newest first (matches backend).
   final List<Booking> allBookings = [];
+
+  /// Invalidates in-flight booking lookups whenever a local create/cancel has
+  /// already updated [allBookings], so a stale response cannot replace it.
+  int _bookingsGeneration = 0;
 
   /// Booking references the student has hidden from Booking History.
   final Set<String> _dismissedHistoryRefs = <String>{};
@@ -190,9 +204,7 @@ class BookingStore extends ChangeNotifier {
     var first = _normalizeName(
       prefs.getString(_prefsStudentFirstNameKey) ?? '',
     );
-    var last = _normalizeName(
-      prefs.getString(_prefsStudentLastNameKey) ?? '',
-    );
+    var last = _normalizeName(prefs.getString(_prefsStudentLastNameKey) ?? '');
 
     // Migrate sessions saved before first/last names existed: the old key
     // held one combined display name.
@@ -233,11 +245,8 @@ class BookingStore extends ChangeNotifier {
   }
 
   /// Collapse repeated whitespace and trim a person's name.
-  static String _normalizeName(String raw) => raw
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .join(' ');
+  static String _normalizeName(String raw) =>
+      raw.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).join(' ');
 
   /// Split a combined display name into [first, last]. Everything after the
   /// first token becomes the last name (e.g. "Budi B. Santoso" ->
@@ -322,6 +331,7 @@ class BookingStore extends ChangeNotifier {
   /// (and therefore the e-ticket) belongs to exactly one student.
   void _resetStudentScopedState() {
     current = null;
+    lastCreatedBooking = null;
     errorMessage = null;
     offlineError = false;
   }
@@ -584,16 +594,25 @@ class BookingStore extends ChangeNotifier {
         studentName: trimmedName,
         studentId: normalizedId,
       );
-      current = Booking.fromBookingOut(response.booking, response.trip);
+      final created = Booking.fromBookingOut(response.booking, response.trip);
+      // The create response is the source of truth for this booking. Snapshot
+      // it for the confirmation screen and seed it into the bookings list so
+      // My Booking and the E-Ticket can show it without waiting for (or being
+      // overwritten by) a background lookup.
+      current = created;
+      lastCreatedBooking = created;
+      _bookingsGeneration++;
+      allBookings.removeWhere((b) => b.reference == created.reference);
+      allBookings.insert(0, created);
       final parts = splitStudentName(trimmedName);
       _studentFirstName = parts[0];
       _studentLastName = parts[1];
       _studentId = normalizedId;
-      await _saveBookingIdentity(current!.reference, current!.studentId);
+      await _saveBookingIdentity(created.reference, created.studentId);
       await _saveStudentSession(
         _studentFirstName ?? '',
         _studentLastName ?? '',
-        current!.studentId,
+        created.studentId,
       );
       await loadTrips();
       return null;
@@ -663,6 +682,7 @@ class BookingStore extends ChangeNotifier {
     // Dismissed history is local-only; load it before the list is rendered.
     await ensureHistoryLoaded();
 
+    final generation = _bookingsGeneration;
     _setLoading(true);
     clearError(notify: false);
     try {
@@ -670,13 +690,28 @@ class BookingStore extends ChangeNotifier {
       // A response that arrives after the student switched accounts must not
       // overwrite the new student's state.
       if (_studentId != normalized) return;
+      // A booking created/cancelled locally while this lookup was in flight
+      // already updated the list; never replace it with the stale response.
+      if (generation != _bookingsGeneration) return;
+
+      final refreshed = matches
+          .map((item) => Booking.fromBookingOut(item.booking, item.trip))
+          .toList();
+
+      // Keep the freshly created booking visible even if this lookup raced
+      // the create response or the backend list is momentarily behind.
+      final created = lastCreatedBooking;
+      if (created != null &&
+          created.reference.isNotEmpty &&
+          normalizeStudentId(created.studentId) == normalized &&
+          !refreshed.any((b) => b.reference == created.reference)) {
+        refreshed.insert(0, created);
+      }
 
       // Populate allBookings with ALL returned bookings (backend returns newest first)
       allBookings
         ..clear()
-        ..addAll(
-          matches.map((item) => Booking.fromBookingOut(item.booking, item.trip)),
-        );
+        ..addAll(refreshed);
 
       // Determine 'current' = confirmed booking on the soonest upcoming trip (for backward compat)
       current = _pickBestUpcomingConfirmed();
@@ -802,11 +837,15 @@ class BookingStore extends ChangeNotifier {
     try {
       final response = await _apiClient.cancelBooking(cancelledReference);
       final updated = Booking.fromBookingOut(response.booking, response.trip);
+      _bookingsGeneration++;
       final index = allBookings.indexWhere(
         (b) => b.reference == cancelledReference,
       );
       if (index >= 0) {
         allBookings[index] = updated;
+      }
+      if (lastCreatedBooking?.reference == cancelledReference) {
+        lastCreatedBooking = updated;
       }
       // Re-pick the active booking from the refreshed list.
       current = _pickBestUpcomingConfirmed();
