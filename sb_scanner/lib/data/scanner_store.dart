@@ -26,18 +26,27 @@ class ScannerStore extends ChangeNotifier {
   /// Trips on today's calendar day.
   final List<Trip> todayTrips = [];
 
-  /// Next available weekday's trips, shown when today has no service.
+  /// The upcoming schedule's trips, shown when today has no service (weekends
+  /// or a weekday with no trips).
   final List<Trip> upcomingTrips = [];
 
   /// The selectable trips currently shown by the trip-selection screen.
-  /// Holds today's schedule when available, otherwise the next weekday's.
+  /// Holds today's schedule when available, otherwise the upcoming schedule's.
   final List<Trip> trips = [];
 
-  /// Calendar date of [upcomingTrips] when [isShowingUpcoming] is true.
+  /// Calendar date of the first [upcomingTrips] trip.
   DateTime? upcomingDate;
 
-  /// Whether [trips] contains the next available weekday instead of today.
+  /// Calendar date of the last [upcomingTrips] trip (a later day when the
+  /// weekend next-week schedule spans Monday through Friday).
+  DateTime? upcomingEndDate;
+
+  /// Whether [trips] contains an upcoming schedule instead of today's.
   bool isShowingUpcoming = false;
+
+  /// Whether [trips] contains next week's Monday-Friday schedule because
+  /// today is a weekend.
+  bool isShowingNextWeek = false;
 
   Trip? staffTrip;
   bool isLoading = false;
@@ -52,21 +61,30 @@ class ScannerStore extends ChangeNotifier {
   /// Whether today has any scheduled trips.
   bool get hasTripsToday => todayTrips.isNotEmpty;
 
-  /// Whether a trip is available to select (today or the next weekday).
+  /// Whether a trip is available to select (today or an upcoming schedule).
   bool get hasSelectableTrips => trips.isNotEmpty;
 
-  /// Whether the current local day is a Saturday or Sunday. The campus bus
-  /// does not run on weekends, so no trips can be scheduled for those days.
+  /// Whether the current local day is a weekend (Saturday or Sunday). Weekends
+  /// have no service today, so the upcoming week's weekday schedule is shown.
   bool get isWeekendToday {
     final now = _now();
-    return now.weekday >= DateTime.saturday;
+    return now.weekday == DateTime.saturday ||
+        now.weekday == DateTime.sunday;
   }
 
-  /// List of historically scanned/boarded tickets, persisted across app restarts.
+  /// Confirmed boardings only, persisted across app restarts.
   List<ScanHistoryItem> scanHistory = [];
 
   /// Key used in SharedPreferences for the history list.
   static const String _historyKey = 'scan_history';
+
+  /// Entries that represent completed, confirmed boardings.
+  ///
+  /// Older persisted entries may include scanned-only, wrong-trip, or used
+  /// tickets; those are filtered out everywhere history is displayed.
+  List<ScanHistoryItem> get boardingHistory => scanHistory
+      .where((item) => item.isConfirmedBoarding)
+      .toList(growable: false);
 
 
 
@@ -83,41 +101,65 @@ class ScannerStore extends ChangeNotifier {
     await _saveHistory();
   }
 
-  /// Loads today's trips. When today has no scheduled trips (weekends or
-  /// non-operating days), the next available weekday's schedule is loaded so
-  /// staff can still select a trip and have ticket/trip matching enforced.
+  /// Loads today's trips. On weekdays the next calendar day is used as a
+  /// fallback when today has no schedule. On weekends the loader jumps to next
+  /// week's Monday-Friday schedule so staff can still select a trip and have
+  /// ticket/trip matching enforced.
   Future<void> loadTrips() async {
     final today = _now();
     todayTrips.clear();
     upcomingTrips.clear();
     trips.clear();
     upcomingDate = null;
+    upcomingEndDate = null;
     isShowingUpcoming = false;
+    isShowingNextWeek = false;
     _setLoading(true);
     clearError(notify: false);
 
     try {
-      // Weekends have no service; skip the pointless request for today.
-      if (today.weekday < DateTime.saturday) {
+      if (today.weekday == DateTime.saturday ||
+          today.weekday == DateTime.sunday) {
+        // No service today: jump to next week's Monday-Friday schedule.
+        final weekdays = _nextWeekWeekdays(today);
+        final fetchedByDay = await Future.wait(
+          weekdays.map((day) => _apiClient.getTrips(date: _formatDate(day))),
+        );
+        for (var i = 0; i < weekdays.length; i++) {
+          upcomingTrips.addAll(
+            fetchedByDay[i].where(
+              (t) => _isSameLocalDay(t.departure, weekdays[i]),
+            ),
+          );
+        }
+        if (upcomingTrips.isNotEmpty) {
+          upcomingDate = upcomingTrips.first.departure;
+          upcomingEndDate = upcomingTrips.last.departure;
+          isShowingUpcoming = true;
+          isShowingNextWeek = true;
+          trips.addAll(upcomingTrips);
+        }
+      } else {
         final fetched = await _apiClient.getTrips(date: _formatDate(today));
         todayTrips.addAll(
           fetched.where((t) => _isSameLocalDay(t.departure, today)),
         );
-      }
 
-      if (todayTrips.isNotEmpty) {
-        trips.addAll(todayTrips);
-      } else {
-        // Show the next operational weekday as selectable "upcoming" trips.
-        final nextDay = _nextWeekday(today);
-        final fetched = await _apiClient.getTrips(date: _formatDate(nextDay));
-        upcomingTrips.addAll(
-          fetched.where((t) => _isSameLocalDay(t.departure, nextDay)),
-        );
-        if (upcomingTrips.isNotEmpty) {
-          upcomingDate = nextDay;
-          isShowingUpcoming = true;
-          trips.addAll(upcomingTrips);
+        if (todayTrips.isNotEmpty) {
+          trips.addAll(todayTrips);
+        } else {
+          // Show the next calendar day's trips as selectable "upcoming" trips.
+          final nextDay = _nextDay(today);
+          final fetched = await _apiClient.getTrips(date: _formatDate(nextDay));
+          upcomingTrips.addAll(
+            fetched.where((t) => _isSameLocalDay(t.departure, nextDay)),
+          );
+          if (upcomingTrips.isNotEmpty) {
+            upcomingDate = nextDay;
+            upcomingEndDate = nextDay;
+            isShowingUpcoming = true;
+            trips.addAll(upcomingTrips);
+          }
         }
       }
     } on ApiException catch (e) {
@@ -155,7 +197,7 @@ class ScannerStore extends ChangeNotifier {
     }
     // Enforce the older behavior: once trips are available, a staff trip must
     // be selected so ticket/trip matching can run. Only days with no trips at
-    // all (e.g. an empty weekend schedule) fall back to general verification.
+    // all fall back to general verification.
     if (trip == null && trips.isNotEmpty) {
       return ScanOut(
         result: ScanResult.notFound,
@@ -169,36 +211,6 @@ class ScannerStore extends ChangeNotifier {
         reference: reference.trim(),
         staffTripId: staffTrip?.id,
       );
-      // Persist the scanned ticket to history
-      final bookingOut = result.booking;
-      if (bookingOut != null) {
-        final existingIndex = scanHistory.indexWhere(
-          (item) => item.reference == bookingOut.reference,
-        );
-        final now = DateTime.now();
-        final status = bookingOut.statusEnum == BookingStatus.used ? 'Used' : 'Verified';
-        final trip = bookingOut.trip;
-        final newItem = ScanHistoryItem.fromScan(
-          reference: bookingOut.reference,
-          passengerName: bookingOut.studentName,
-          studentId: bookingOut.studentId,
-          trip: trip,
-          timestamp: now,
-          status: status,
-        );
-        if (existingIndex >= 0) {
-          // Update existing item's timestamp and status
-          scanHistory[existingIndex] = newItem.copyWith(
-            timestamp: now,
-            status: status,
-          );
-        } else {
-          // Add new item at the top
-          scanHistory.insert(0, newItem);
-        }
-        await _saveHistory();
-        notifyListeners();
-      }
       return result;
     } on ApiException catch (e) {
       if (isOfflineError(e)) {
@@ -286,17 +298,26 @@ class ScannerStore extends ChangeNotifier {
     return '${d.year}-${twoDigits(d.month)}-${twoDigits(d.day)}';
   }
 
-  /// The next Monday-Friday date after [day] (today is never returned).
-  static DateTime _nextWeekday(DateTime day) {
-    var next = DateTime(
-      day.year,
-      day.month,
-      day.day,
-    ).add(const Duration(days: 1));
-    while (next.weekday >= DateTime.saturday) {
-      next = next.add(const Duration(days: 1));
-    }
-    return next;
+  /// The next calendar day after [day] (today is never returned).
+  static DateTime _nextDay(DateTime day) {
+    return DateTime(day.year, day.month, day.day)
+        .add(const Duration(days: 1));
+  }
+
+  /// Monday through Friday of the week after [day].
+  ///
+  /// Used on weekends so the scanner can show next week's weekday schedule.
+  static List<DateTime> _nextWeekWeekdays(DateTime day) {
+    final date = DateTime(day.year, day.month, day.day);
+    final daysUntilMonday = (DateTime.monday - date.weekday + 7) % 7;
+    final monday = date.add(
+      Duration(days: daysUntilMonday == 0 ? 7 : daysUntilMonday),
+    );
+    return List<DateTime>.generate(
+      5,
+      (index) => monday.add(Duration(days: index)),
+      growable: false,
+    );
   }
 
   /// True when [departure] falls on the same local calendar day as [day].

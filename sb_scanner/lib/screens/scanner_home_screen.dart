@@ -486,7 +486,24 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
     );
   }
 
-  /// Merged card: Staffing Trip summary + weekend/upcoming notice in one compact card.
+  /// Chip label for the staffing trip card's upcoming schedule.
+  String _upcomingChipLabel(ScannerStore store) {
+    final start = store.upcomingDate;
+    if (start == null) return 'Next available trip';
+    if (!store.isShowingNextWeek || store.upcomingEndDate == null) {
+      return 'Upcoming: ${Trip.formatDateLabel(start)}';
+    }
+    final end = store.upcomingEndDate!;
+    final sameDay = end.year == start.year &&
+        end.month == start.month &&
+        end.day == start.day;
+    final startLabel = Trip.formatShortDateLabel(start);
+    return sameDay
+        ? 'Next week: $startLabel'
+        : 'Next week: $startLabel – ${Trip.formatShortDateLabel(end)}';
+  }
+
+  /// Merged card: Staffing Trip summary + upcoming notice in one compact card.
   Widget _buildUnifiedTripCard(ScannerStore store, Trip trip) {
     final statusText = trip.hasEnded
         ? 'Trip Ended'
@@ -528,9 +545,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
                         color: ClayColors.primary.withValues(alpha: 0.08),
                         borderRadius: 20,
                         child: Text(
-                          store.upcomingDate == null
-                              ? 'Next available trip'
-                              : 'Upcoming: ${Trip.formatDateLabel(store.upcomingDate!)}',
+                          _upcomingChipLabel(store),
                           style: const TextStyle(
                             color: ClayColors.primary,
                             fontSize: 10,

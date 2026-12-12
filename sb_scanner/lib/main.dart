@@ -54,7 +54,7 @@ class _SchoolBusScannerAppState extends State<SchoolBusScannerApp> {
         title: 'School Bus Scanner',
         theme: buildTheme(),
         home: StartupGate(
-          // Load today's (or the next available weekday's) trips behind the
+          // Load today's (or the next calendar day's) trips behind the
           // animated splash so trip selection appears already populated.
           initialize: _store.loadTrips,
           splash: const BusLoadingScreen(

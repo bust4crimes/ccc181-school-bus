@@ -1,7 +1,7 @@
 import '../models/trip.dart';
 
-/// Local record of a scanned or boarded ticket, persisted across app restarts
-/// via SharedPreferences. Stores the key details needed for the Scan History
+/// Local record of a confirmed boarding, persisted across app restarts via
+/// SharedPreferences. Stores the key details needed for the Scan History
 /// screen's 3D clay cards.
 class ScanHistoryItem {
   /// Unique booking reference code (e.g. SB-261231 0090)
@@ -16,10 +16,10 @@ class ScanHistoryItem {
   /// Trip/route information (from -> to)
   final String tripRoute;
 
-  /// Date/time when the ticket was scanned or boarded
+  /// Date/time when the boarding was confirmed
   final DateTime timestamp = DateTime.now();
 
-  /// Status of the ticket at scan/board time
+  /// Status of the ticket at boarding-confirmation time
   final String status;
 
   ScanHistoryItem({
@@ -31,7 +31,13 @@ class ScanHistoryItem {
     required this.status,
   });
 
-  /// Create a ScanHistoryItem from a scan result / booking out
+  /// Whether this entry represents a completed boarding confirmation.
+  ///
+  /// Only confirmed boardings may appear in Scan History; scanned-only,
+  /// wrong-trip, and used/invalid entries are excluded.
+  bool get isConfirmedBoarding => status.toLowerCase() == 'boarded';
+
+  /// Create a ScanHistoryItem from a confirmed boarding's booking details.
   factory ScanHistoryItem.fromScan({
     required String reference,
     required String passengerName,

@@ -8,9 +8,11 @@ import 'package:provider/provider.dart';
 import 'package:sb_scanner/data/scanner_store.dart';
 import 'package:sb_scanner/main.dart';
 import 'package:sb_scanner/screens/scanner_home_screen.dart';
+import 'package:sb_scanner/screens/scan_history_screen.dart';
 import 'package:sb_scanner/screens/scan_result_screen.dart';
 import 'package:sb_scanner/screens/select_trip_screen.dart';
 import 'package:sb_scanner/models/booking.dart';
+import 'package:sb_scanner/models/scan_history.dart';
 import 'package:sb_scanner/models/scan_result.dart';
 import 'package:sb_scanner/models/trip.dart';
 import 'package:sb_scanner/services/api_client.dart';
@@ -22,7 +24,7 @@ const String _sg = 'MSU-TCTO Sanga-Sanga';
 const String _ils = 'MSU-ILS Tubig Mampallam';
 
 /// Fixed "today" so tests never depend on the real calendar. 2026-12-01 is a
-/// Tuesday, and 2026-12-05 is the following Saturday (no bus service).
+/// Tuesday, and 2026-12-05 is the following Saturday.
 final DateTime _today = DateTime(2026, 12, 1, 8, 0);
 final String _todayDate = '2026-12-01';
 
@@ -75,7 +77,7 @@ List<Map<String, dynamic>> _trips() => [
   ),
 ];
 
-/// Today's trips plus one trip from a future weekday, used to prove the
+/// Today's trips plus one trip from a future day, used to prove the
 /// loader only keeps today's schedule.
 List<Map<String, dynamic>> _mixedTrips() => [
   _trips().first,
@@ -334,6 +336,128 @@ void main() {
   );
 
   test(
+    'ScannerStore saves history only after confirmed boarding',
+    () async {
+      final store = _storeWithMock(now: () => _today);
+      addTearDown(store.dispose);
+      final trip = Trip.fromJson(_trips().first);
+      store.setStaffTrip(trip);
+
+      final scan = await store.scanReference('SB-261201 0086');
+      expect(scan.result, ScanResult.valid);
+      // A valid scan alone must never create a history entry.
+      expect(store.scanHistory, isEmpty);
+      expect(store.boardingHistory, isEmpty);
+
+      final error = await store.confirmBoarding(
+        Booking(
+          reference: 'SB-261201 0086',
+          studentName: 'Amina A. Hassan',
+          studentId: '24-01482',
+          trip: trip,
+        ),
+      );
+
+      expect(error, isNull);
+      expect(store.scanHistory, hasLength(1));
+      expect(store.scanHistory.single.status, 'Boarded');
+      expect(store.boardingHistory, hasLength(1));
+      expect(store.boardingHistory.single.reference, 'SB-261201 0086');
+    },
+  );
+
+  test('ScannerStore filters legacy non-boarded history entries', () {
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+    final trip = Trip.fromJson(_trips().first);
+    store.scanHistory = [
+      ScanHistoryItem.fromScan(
+        reference: 'SB-LEGACY-USED',
+        passengerName: 'Used Ticket',
+        studentId: '24-00001',
+        trip: trip,
+        timestamp: _today,
+        status: 'Used',
+      ),
+      ScanHistoryItem.fromScan(
+        reference: 'SB-LEGACY-VERIFIED',
+        passengerName: 'Scanned Only',
+        studentId: '24-00002',
+        trip: trip,
+        timestamp: _today,
+        status: 'Verified',
+      ),
+      ScanHistoryItem.fromScan(
+        reference: 'SB-BOARDED 0001',
+        passengerName: 'Boarded Passenger',
+        studentId: '24-00003',
+        trip: trip,
+        timestamp: _today,
+        status: 'Boarded',
+      ),
+    ];
+
+    expect(store.boardingHistory, hasLength(1));
+    expect(store.boardingHistory.single.reference, 'SB-BOARDED 0001');
+  });
+
+  testWidgets('Scan History displays only confirmed boardings', (
+    WidgetTester tester,
+  ) async {
+    final store = _storeWithMock(now: () => _today);
+    addTearDown(store.dispose);
+    final trip = Trip.fromJson(_trips().first);
+    store.scanHistory = [
+      ScanHistoryItem.fromScan(
+        reference: 'SB-LEGACY-USED',
+        passengerName: 'Used Ticket',
+        studentId: '24-00001',
+        trip: trip,
+        timestamp: _today,
+        status: 'Used',
+      ),
+      ScanHistoryItem.fromScan(
+        reference: 'SB-LEGACY-VERIFIED',
+        passengerName: 'Scanned Only',
+        studentId: '24-00002',
+        trip: trip,
+        timestamp: _today,
+        status: 'Verified',
+      ),
+      ScanHistoryItem.fromScan(
+        reference: 'SB-BOARDED 0001',
+        passengerName: 'Boarded Passenger',
+        studentId: '24-00003',
+        trip: trip,
+        timestamp: _today,
+        status: 'Boarded',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ScannerStore>.value(
+        value: store,
+        child: const MaterialApp(home: ScanHistoryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('SB-BOARDED 0001'), findsOneWidget);
+    expect(find.textContaining('SB-LEGACY-USED'), findsNothing);
+    expect(find.textContaining('SB-LEGACY-VERIFIED'), findsNothing);
+    expect(find.text('No Confirmed Boardings Yet'), findsNothing);
+    // Clear History still clears hidden legacy entries too.
+    expect(
+      tester
+          .widget<TextButton>(
+            find.widgetWithText(TextButton, 'Clear History'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  test(
     'ScannerStore loadTrips requests today and keeps only today trips',
     () async {
       String? requestedDate;
@@ -357,23 +481,26 @@ void main() {
     },
   );
 
-  test('ScannerStore loads the next weekday schedule on weekends', () async {
+  test("ScannerStore jumps to next week's weekday trips on weekends",
+      () async {
     final requestedDates = <String?>[];
     final store = _storeWithMock(
       now: () => DateTime(2026, 12, 5, 8, 0), // Saturday
-      tripsForDate: (date) => date == '2026-12-07'
-          ? [
-              _tripJson(
-                id: '20261207-M1-0800',
-                from: _sg,
-                to: _ils,
-                departure: '2026-12-07T08:00:00',
-                label: 'M1',
-                shift: 'morning',
-                time: '08:00',
-              ),
-            ]
-          : [],
+      tripsForDate: (date) {
+        if (date != '2026-12-07' && date != '2026-12-09') return [];
+        final idDate = date!.replaceAll('-', '');
+        return [
+          _tripJson(
+            id: '$idDate-M1-0800',
+            from: _sg,
+            to: _ils,
+            departure: '${date}T08:00:00',
+            label: 'M1',
+            shift: 'morning',
+            time: '08:00',
+          ),
+        ];
+      },
       onRequest: (request) =>
           requestedDates.add(request.url.queryParameters['date']),
     );
@@ -381,16 +508,27 @@ void main() {
 
     await store.loadTrips();
 
-    // Saturday has no service, so the store asks for Monday instead.
-    expect(requestedDates, ['2026-12-07']);
-    expect(store.isWeekendToday, isTrue);
+    // The weekend loader asks for Monday-Friday of the upcoming week.
+    expect(requestedDates, [
+      '2026-12-07',
+      '2026-12-08',
+      '2026-12-09',
+      '2026-12-10',
+      '2026-12-11',
+    ]);
     expect(store.hasTripsToday, isFalse);
     expect(store.isShowingUpcoming, isTrue);
-    expect(store.upcomingDate, DateTime(2026, 12, 7));
-    expect(store.trips.map((t) => t.id), ['20261207-M1-0800']);
+    expect(store.isShowingNextWeek, isTrue);
+    expect(store.upcomingDate, DateTime(2026, 12, 7, 8, 0));
+    expect(store.upcomingEndDate, DateTime(2026, 12, 9, 8, 0));
+    expect(store.trips.map((t) => t.id), [
+      '20261207-M1-0800',
+      '20261209-M1-0800',
+    ]);
   });
 
-  test('ScannerStore stays empty when the next weekday has no trips', () async {
+  test('ScannerStore stays empty when next week has no weekday trips',
+      () async {
     final store = _storeWithMock(
       now: () => DateTime(2026, 12, 5, 8, 0), // Saturday
       tripsForDate: (_) => [],
@@ -401,7 +539,9 @@ void main() {
 
     expect(store.trips, isEmpty);
     expect(store.isShowingUpcoming, isFalse);
+    expect(store.isShowingNextWeek, isFalse);
     expect(store.upcomingDate, isNull);
+    expect(store.upcomingEndDate, isNull);
   });
 
   testWidgets('app boots through the loading screen into trip selection', (
@@ -544,14 +684,15 @@ void main() {
     expect(find.text('M1 · Morning'), findsOneWidget);
     expect(find.text('A1 · Afternoon'), findsOneWidget);
 
-    // With trips available, the scanner cannot open until one is selected.
+    // The scanner can be opened at any time; with trips available but none
+    // selected, tapping it shows the "Please select a trip first." dialog.
     expect(
       tester
           .widget<ClayButton>(
             find.widgetWithText(ClayButton, 'Open Scanner'),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
 
     // A fully booked trip is still selectable.
@@ -607,17 +748,24 @@ void main() {
     );
   });
 
-  testWidgets('shows empty state on weekends', (WidgetTester tester) async {
+  testWidgets('shows empty state on weekends without a weekend restriction', (
+    WidgetTester tester,
+  ) async {
     final store = _storeWithMock(now: () => DateTime(2026, 12, 5, 8, 0));
     addTearDown(store.dispose);
 
     await _pumpSelectTripScreen(tester, store);
 
     expect(find.text('Select Trip for Boarding'), findsOneWidget);
-    expect(find.text('No trips scheduled for today'), findsOneWidget);
+    expect(find.text('No upcoming weekday trips scheduled'), findsOneWidget);
+    expect(find.text('No trips scheduled for today'), findsNothing);
+    expect(
+      find.text('Please check back later or contact the dispatch team.'),
+      findsOneWidget,
+    );
     expect(
       find.text('The campus bus does not run on Saturdays or Sundays.'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.byType(OfflineNoticeCard), findsNothing);
 
@@ -876,9 +1024,9 @@ void main() {
     expect(find.text('Scheduled'), findsOneWidget);
   });
 
-  testWidgets('weekend shows upcoming trips and requires a selection', (
-    WidgetTester tester,
-  ) async {
+  testWidgets(
+    'weekend shows next week weekday trips and requires a selection',
+    (WidgetTester tester) async {
     final store = _storeWithMock(
       now: () => DateTime(2026, 12, 5, 8, 0), // Saturday
       tripsForDate: (date) => date == '2026-12-07'
@@ -899,19 +1047,24 @@ void main() {
 
     await _pumpSelectTripScreen(tester, store);
 
-    expect(find.text('No trips today (weekend)'), findsOneWidget);
-    expect(find.textContaining('Showing next available trips'), findsOneWidget);
-    expect(find.text('M1 · Morning'), findsOneWidget);
-
-    // A trip is available, so a selection is required before scanning.
+    expect(find.text('No trips today (weekend)'), findsNothing);
     expect(
-      tester
-          .widget<ClayButton>(
-            find.widgetWithText(ClayButton, 'Open Scanner'),
-          )
-          .onPressed,
-      isNull,
+      find.text("No trips today — showing next week's weekday trips"),
+      findsOneWidget,
     );
+    expect(find.textContaining('Upcoming weekday trips:'), findsOneWidget);
+    expect(find.text('M1 · Morning'), findsOneWidget);
+    expect(find.text('Mon, Dec 7, 2026'), findsOneWidget);
+
+    // With trips available, opening the scanner without a selection shows the
+    // existing "Please select a trip first." Clay dialog.
+    await tester.tap(find.text('Open Scanner'));
+    await tester.pumpAndSettle();
+    expect(find.text('No Trip Selected'), findsOneWidget);
+    expect(find.text('Please select a trip first.'), findsOneWidget);
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('M1 · Morning'));
     await tester.pump();
@@ -926,7 +1079,7 @@ void main() {
 
     expect(find.text('Scan E-Ticket'), findsOneWidget);
     expect(find.text('Trip matching enforced'), findsOneWidget);
-    expect(find.textContaining('Upcoming:'), findsOneWidget);
+    expect(find.textContaining('Next week:'), findsOneWidget);
     expect(store.staffTrip?.id, '20261207-M1-0800');
   });
 

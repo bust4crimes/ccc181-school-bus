@@ -6,8 +6,8 @@ import '../models/scan_history.dart';
 import '../theme/clay_theme.dart';
 import '../widgets/clay_widgets.dart';
 
-/// Screen showing the history of scanned/boarded tickets, stored locally
-/// via SharedPreferences. Uses the 3D Sculpted White & Magenta Clay UI design.
+/// Screen showing the history of confirmed boardings, stored locally via
+/// SharedPreferences. Uses the 3D Sculpted White & Magenta Clay UI design.
 class ScanHistoryScreen extends StatefulWidget {
   const ScanHistoryScreen({super.key});
 
@@ -26,7 +26,7 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
       builder: (ctx) => ClayDialog(
         title: const Text('Clear Scan History'),
         content: const Text(
-          'Are you sure you want to clear all scanned tickets from history?',
+          'Are you sure you want to clear all confirmed boardings from history?',
         ),
         actions: [
           TextButton(
@@ -62,7 +62,9 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<ScannerStore>();
-    final history = store.scanHistory;
+    // Only confirmed boardings are shown; legacy scanned-only/invalid entries
+    // persisted by older app versions stay hidden.
+    final history = store.boardingHistory;
 
     return Scaffold(
       appBar: AppBar(
@@ -76,7 +78,8 @@ class _ScanHistoryScreenState extends State<ScanHistoryScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: TextButton(
-              onPressed: history.isNotEmpty ? _clearHistory : null,
+              // Clear all persisted entries, including hidden legacy ones.
+              onPressed: store.scanHistory.isNotEmpty ? _clearHistory : null,
               child: const Text(
                 'Clear History',
                 style: TextStyle(
@@ -123,7 +126,7 @@ class _EmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const Text(
-          'No Scanned Tickets Yet',
+          'No Confirmed Boardings Yet',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -132,7 +135,7 @@ class _EmptyState extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Tickets scanned or boarded will appear here.',
+          'Confirmed boardings will appear here.',
           style: TextStyle(
             color: ClayColors.muted,
             fontSize: 14,
@@ -213,7 +216,7 @@ class _HistoryItem extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Scanned/Boarded: ${_formatDate(item.timestamp)}',
+                      'Boarded: ${_formatDate(item.timestamp)}',
                       style: TextStyle(
                         fontSize: 12,
                         color: ClayColors.muted,

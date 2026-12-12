@@ -182,7 +182,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                         ],
                       ),
                     ),
-                // Unified status banner: weekend notice + next available info
+                // Unified status banner: no-trips notice + next available info
                 if (!store.isLoading &&
                     store.errorMessage == null &&
                     !store.hasTripsToday &&
@@ -193,8 +193,12 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                   child: Text(
                     hasSelectableTrips
-                        ? 'Tap a trip to select it, then press Open Scanner.'
-                        : 'No trips to select — scanner opens in general verification mode.',
+                        ? store.isShowingNextWeek
+                            ? "Showing next week's weekday trips. Tap a trip to select it, then press Open Scanner."
+                            : 'Tap a trip to select it, then press Open Scanner.'
+                        : store.isWeekendToday
+                            ? 'No upcoming weekday trips to select — scanner opens in general verification mode.'
+                            : 'No trips to select — scanner opens in general verification mode.',
                     style: const TextStyle(
                       color: ClayColors.muted,
                       fontSize: 13,
@@ -240,9 +244,8 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                         child: ClayButton(
                           variant: ClayButtonVariant.primary,
                           height: 54,
-                          onPressed: hasSelectableTrips
-                              ? () => _openScanner(store, currentSelection)
-                              : null,
+                          onPressed: () =>
+                              _openScanner(store, currentSelection),
                           child: store.isLoading
                               ? const SizedBox(
                                   height: 20,
@@ -281,9 +284,16 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
     );
   }
 
-  /// Unified status banner combining weekend notice + next available date info.
+  /// Unified status banner combining the no-trips notice + upcoming schedule.
   Widget _buildUnifiedStatusBanner(ScannerStore store) {
     final nextDate = store.upcomingDate;
+    final endDate = store.upcomingEndDate;
+    final rangeLabel = nextDate == null
+        ? null
+        : endDate != null && !_isSameDate(endDate, nextDate)
+            ? '${Trip.formatDateLabel(nextDate)} – '
+                '${Trip.formatDateLabel(endDate)}'
+            : Trip.formatDateLabel(nextDate);
     return ClayContainer(
       margin: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       padding: const EdgeInsets.all(14),
@@ -300,8 +310,8 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  store.isWeekendToday
-                      ? 'No trips today (weekend)'
+                  store.isShowingNextWeek
+                      ? "No trips today — showing next week's weekday trips"
                       : 'No trips scheduled for today',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
@@ -309,10 +319,12 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
                     fontSize: 14,
                   ),
                 ),
-                if (nextDate != null) ...[
+                if (rangeLabel != null) ...[
                   const SizedBox(height: 2),
                   Text(
-                    'Showing next available trips for ${Trip.formatDateLabel(nextDate)}.',
+                    store.isShowingNextWeek
+                        ? 'Upcoming weekday trips: $rangeLabel.'
+                        : 'Showing next available trips for $rangeLabel.',
                     style: const TextStyle(
                       color: ClayColors.muted,
                       fontSize: 12,
@@ -326,6 +338,9 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
       ),
     );
   }
+
+  static bool _isSameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   Widget _buildTripList(ScannerStore store, Trip? currentSelection) {
     final trips = store.trips;
@@ -342,6 +357,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
           (t) => _TripCard(
             trip: t,
             isSelected: currentSelection == t,
+            showDate: store.isShowingUpcoming,
             onTap: () => setState(() => selectedTrip = t),
           ),
         ),
@@ -359,6 +375,7 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
           (t) => _TripCard(
             trip: t,
             isSelected: currentSelection == t,
+            showDate: store.isShowingUpcoming,
             onTap: () => setState(() => selectedTrip = t),
           ),
         ),
@@ -410,22 +427,22 @@ class _SelectTripScreenState extends State<SelectTripScreen> {
         children: [
           Icon(Icons.calendar_month_outlined, size: 56, color: ClayColors.muted),
           const SizedBox(height: 16),
-          const Text(
-            'No trips scheduled for today',
+          Text(
+            isWeekend
+                ? 'No upcoming weekday trips scheduled'
+                : 'No trips scheduled for today',
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: ClayColors.text,
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            isWeekend
-                ? 'The campus bus does not run on Saturdays or Sundays.'
-                : 'Please check back later or contact the dispatch team.',
+          const Text(
+            'Please check back later or contact the dispatch team.',
             textAlign: TextAlign.center,
-            style: const TextStyle(color: ClayColors.muted, fontSize: 14),
+            style: TextStyle(color: ClayColors.muted, fontSize: 14),
           ),
           const SizedBox(height: 12),
           const Text(
@@ -478,11 +495,13 @@ class _SectionHeader extends StatelessWidget {
 class _TripCard extends StatelessWidget {
   final Trip trip;
   final bool isSelected;
+  final bool showDate;
   final VoidCallback onTap;
 
   const _TripCard({
     required this.trip,
     required this.isSelected,
+    required this.showDate,
     required this.onTap,
   });
 
@@ -528,6 +547,17 @@ class _TripCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 6),
+                  if (showDate) ...[
+                    Text(
+                      trip.dateLabel,
+                      style: const TextStyle(
+                        color: ClayColors.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                  ],
                   // Emphasized departure time window
                   Text(
                     trip.windowLabel,

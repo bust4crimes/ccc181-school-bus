@@ -113,6 +113,10 @@ class Trip {
   static String formatDateLabel(DateTime d) =>
       '${_weekdays[d.weekday - 1]}, ${_months[d.month - 1]} ${d.day}, ${d.year}';
 
+  /// e.g. 'Tue, Dec 1'
+  static String formatShortDateLabel(DateTime d) =>
+      '${_weekdays[d.weekday - 1]}, ${_months[d.month - 1]} ${d.day}';
+
   /// Trips run 30 minutes, except the last afternoon trip A6 (17:15–17:30).
   int get durationMinutes => label == 'A6' ? 15 : 30;
 
